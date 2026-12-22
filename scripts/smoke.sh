@@ -16,7 +16,7 @@ stop_server() {
 }
 cleanup() {
   stop_server || true
-  rm -f "$tmp"/{db,db-wal,db-shm,log,response,api.sock}
+  rm -f "$tmp"/{db,db-wal,db-shm,log,response,api.sock,reader.token}
   rmdir "$tmp"
 }
 trap cleanup EXIT
@@ -94,6 +94,23 @@ request "$admin" GET analytics/domains 200
 # Synthetic release fixture only. In production a human reviews the proposed bundle.
 approval=$(jq -ce '.[]|select(.bundle.id=="effort")|{revision:.bundle.revision,expected_version:.bundle.review_version,approve:true}' "$tmp/response")
 request "$admin" PUT analytics/domains/effort 200 "$approval"
+request "$reader" POST analytics/knowledge 200 '{"question":"Split effort quarterly","limit":1}'
+jq -e '.action=="insufficient_evidence" and .items==[]' "$tmp/response" >/dev/null
+request "$reader" POST analytics/knowledge 200 '{"question":"Break down effort by matter","limit":1}'
+jq -e '.items[0].citation=="effort-matters" and (.items[0]|has("id")|not)' "$tmp/response" >/dev/null
+if [[ ${1:-tcp} == unix ]]; then
+  printf '%s\n' "$reader" >"$tmp/reader.token"
+  WALLCHECK_TOKEN_FILE="$tmp/reader.token" ./wallcheck "${endpoint[@]}" mcp >"$tmp/response" <<'MCP'
+{"jsonrpc":"2.0","method":"initialize","id":1,"params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"fixture","version":"1"}}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","method":"tools/call","id":2,"params":{"name":"wallcheck_evidence","arguments":{"question":"Break down effort by matter","limit":1}}}
+{"jsonrpc":"2.0","method":"tools/call","id":3,"params":{"name":"wallcheck_preview","arguments":{"question":"Which five matters took the most time?"}}}
+MCP
+  jq -es 'length==3 and .[1].result.structuredContent.items[0].citation=="effort-matters" and
+    .[2].result.structuredContent.provenance.metric.id=="logged_minutes" and
+    (.[2].result.structuredContent|has("rows")|not)' "$tmp/response" >/dev/null
+  echo '200  Local MCP evidence and preview agree on the matter breakdown'
+fi
 request "$reader" POST analytics/plan 200 "$question"
 jq -e 'has("rows") == false and .provenance.guidance.example=="effort-total"' "$tmp/response" >/dev/null
 request "$reader" POST analytics/query 200 "$question"

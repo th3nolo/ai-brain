@@ -13,6 +13,12 @@ import (
 // Map writes a focused infra-lens v2.3 spec. The external layout step routes
 // edges between source columns. The service and the replay evaluator have no Node dependency.
 func Map(w io.Writer, sha string) error {
+	return ExportMap(w, sha, false)
+}
+
+// ExportMap optionally includes committed test contracts and control flow in
+// the developer extension. Both modes use the same read-only service graph.
+func ExportMap(w io.Writer, sha string, evidence bool) error {
 	if sha == "" {
 		head, err := git("rev-parse", "--verify", "HEAD")
 		if err != nil {
@@ -20,7 +26,7 @@ func Map(w io.Writer, sha string) error {
 		}
 		sha = strings.TrimSpace(head)
 	}
-	g, err := snapshot(sha)
+	g, err := snapshotWithEvidence(sha, evidence)
 	if err != nil {
 		return err
 	}

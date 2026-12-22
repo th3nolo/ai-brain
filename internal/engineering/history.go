@@ -49,6 +49,10 @@ func git(args ...string) (string, error) {
 }
 
 func snapshot(sha string) (graph, error) {
+	return snapshotWithEvidence(sha, false)
+}
+
+func snapshotWithEvidence(sha string, evidence bool) (graph, error) {
 	if !revision.MatchString(sha) {
 		return graph{}, errors.New("expected full lowercase Git commit ID")
 	}
@@ -67,7 +71,7 @@ func snapshot(sha string) (graph, error) {
 	size := 0
 	for _, entry := range strings.Split(listing, "\x00") {
 		info, path, ok := strings.Cut(entry, "\t")
-		if !ok || (!candidate(path) && !guide.MatchString(path) && path != "go.mod") {
+		if !ok || (!candidate(path) && !(evidence && production.MatchString(path) && strings.HasSuffix(path, "_test.go")) && !guide.MatchString(path) && path != "go.mod") {
 			continue
 		}
 		fields := strings.Fields(info)
@@ -96,7 +100,12 @@ func snapshot(sha string) (graph, error) {
 		return graph{}, errors.New("expected Wallcheck service at repository root")
 	}
 	delete(files, "go.mod")
-	return index(files)
+	g, err := index(files)
+	if err != nil || !evidence {
+		return g, err
+	}
+	g.Behavior, err = behavioralIndex(sha, files, g.Links...)
+	return g, err
 }
 
 func parent(merge string) (string, error) {

@@ -20,6 +20,8 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: stable
+      - run: npm ci --prefix tools/behavior --ignore-scripts
+      - run: python3 -m unittest discover -s tools/behavior
       - run: go mod download
       - run: make package
         env:
@@ -43,6 +45,7 @@ jobs:
           path: |
             dist/metric-evals.jsonl
             dist/analyst-scorecard.json
+            dist/knowledge-scorecard.json
             dist/replay.json
           if-no-files-found: error
           retention-days: 30

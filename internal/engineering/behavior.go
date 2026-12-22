@@ -1,0 +1,260 @@
+package engineering
+
+import (
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// The evidence schema is shared with the offline infra-lens retriever. It never
+// contains source excerpts, arguments, quoted values or arbitrary test output.
+type behaviorIndex struct {
+	Version  int            `json:"version"`
+	Revision string         `json:"revision"`
+	Symbols  map[string]int `json:"symbols"`
+	Facts    []behaviorFact `json:"facts"`
+}
+type behaviorFact struct {
+	ID    int      `json:"id"`
+	File  string   `json:"file"`
+	Line  int      `json:"line"`
+	End   int      `json:"end"`
+	Kind  string   `json:"kind"`
+	Owner string   `json:"owner"`
+	Text  string   `json:"text"`
+	Links []string `json:"links"`
+}
+
+// shape renders a restricted expression vocabulary. Unknown values are
+// placeholders, never Go source or formatted ASTs.
+func shape(x ast.Expr, depth int) string {
+	if depth > 5 {
+		return "…"
+	}
+	next := func(e ast.Expr) string { return shape(e, depth+1) }
+	switch e := x.(type) {
+	case *ast.Ident:
+		if len(e.Name) <= 64 {
+			return e.Name
+		}
+	case *ast.BinaryExpr:
+		return "(" + next(e.X) + " " + e.Op.String() + " " + next(e.Y) + ")"
+	case *ast.UnaryExpr:
+		return e.Op.String() + next(e.X)
+	case *ast.SelectorExpr:
+		return next(e.X) + "." + next(e.Sel)
+	case *ast.ParenExpr:
+		return next(e.X)
+	case *ast.CallExpr:
+		return next(e.Fun) + "(…)"
+	case *ast.IndexExpr:
+		return next(e.X) + "[…]"
+	case *ast.BasicLit:
+		if e.Kind == token.INT && (e.Value == "0" || e.Value == "1") {
+			return e.Value
+		}
+	}
+	return "…"
+}
+
+// Match only a literal HTTP request with one unambiguous registered handler.
+// Neither query values nor dynamic path fragments enter the graph.
+func routeEvidence(method, target string, routes []link) string {
+	path, _, _ := strings.Cut(target, "?")
+	if !strings.HasPrefix(path, "/") || strings.ContainsAny(path, "%#") {
+		return ""
+	}
+	parts := strings.Split("/v1"+path, "/")
+	match := ""
+	for _, l := range routes {
+		if l.Kind != "route" {
+			continue
+		}
+		key, name, ok := strings.Cut(l.Subject, " → ")
+		if !ok || !strings.HasPrefix(key, method+" ") {
+			continue
+		}
+		pattern := strings.Split(strings.TrimPrefix(key, method+" "), "/")
+		if len(pattern) != len(parts) {
+			continue
+		}
+		same := true
+		for i, seg := range pattern {
+			wildcard := strings.HasPrefix(seg, "{") && strings.HasSuffix(seg, "}") && parts[i] != ""
+			if !wildcard && seg != parts[i] {
+				same = false
+				break
+			}
+		}
+		if !same {
+			continue
+		}
+		ref := l.To + "#" + name
+		if match != "" && match != ref {
+			return ""
+		}
+		match = ref
+	}
+	return match
+}
+
+func callExpectation(c *ast.CallExpr, routes []link) (string, string) {
+	sel, ok := c.Fun.(*ast.SelectorExpr)
+	if !ok || sel.Sel.Name != "call" || len(c.Args) != 5 {
+		return "", ""
+	}
+	arg := func(i int) string {
+		if v, ok := c.Args[i].(*ast.BasicLit); ok {
+			return v.Value
+		}
+		return ""
+	}
+	method, _ := strconv.Unquote(arg(1))
+	switch method {
+	case "GET", "POST", "DELETE", "PUT", "PATCH":
+	default:
+		return "", ""
+	}
+	status, err := strconv.Atoi(arg(4))
+	if err != nil || status < 100 || status > 599 {
+		return "", ""
+	}
+	// Only use known public route families. Strip query strings and instance IDs.
+	area := "request"
+	target, err := strconv.Unquote(arg(2))
+	if err == nil {
+		first, _, _ := strings.Cut(strings.TrimPrefix(target, "/"), "/")
+		first, _, _ = strings.Cut(first, "?")
+		switch first {
+		case "matters", "resources", "analytics", "accounts", "teams", "admin", "healthz":
+			area = first
+		}
+	}
+	return fmt.Sprintf("%s %s expects HTTP %d", method, area, status), routeEvidence(method, target, routes)
+}
+func behavioralIndex(sha string, files map[string]string, routes ...link) (*behaviorIndex, error) {
+	result := &behaviorIndex{Version: 1, Revision: sha, Symbols: map[string]int{}, Facts: []behaviorFact{}}
+	fset := token.NewFileSet()
+	line := func(p token.Pos) int { return fset.PositionFor(p, false).Line }
+	source := map[string]*ast.File{}
+	defs := map[string]string{}
+	for _, path := range slices.Sorted(maps.Keys(files)) {
+		if !production.MatchString(path) || !strings.HasSuffix(path, ".go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, path, files[path], 0)
+		if err != nil || f.Name.Name != "main" {
+			return nil, fmt.Errorf("cannot parse behavior for %s", path)
+		}
+		source[path] = f
+		if !candidate(path) {
+			continue
+		}
+		for _, d := range f.Decls {
+			if fn, ok := d.(*ast.FuncDecl); ok && fn.Recv == nil && fn.Name.Name != "init" {
+				key := path + "#" + fn.Name.Name
+				defs[fn.Name.Name] = key
+				result.Symbols[key] = line(fn.Name.Pos())
+			}
+		}
+	}
+	total := 0
+	for _, file := range slices.Sorted(maps.Keys(source)) {
+		test := strings.HasSuffix(file, "_test.go")
+		for _, d := range source[file].Decls {
+			fn, ok := d.(*ast.FuncDecl)
+			if !ok || fn.Body == nil || len(fn.Name.Name) > 128 || test && !strings.HasPrefix(fn.Name.Name, "Test") {
+				continue
+			}
+			refs := map[string]bool{}
+			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				if c, ok := n.(*ast.CallExpr); ok {
+					if id, ok := c.Fun.(*ast.Ident); ok && defs[id.Name] != "" && (id.Obj == nil || id.Obj.Kind == ast.Fun) {
+						refs[defs[id.Name]] = true
+					}
+				}
+				return true
+			})
+			links := slices.Sorted(maps.Keys(refs))
+			if len(links) > 10 {
+				links = links[:10]
+			}
+			if links == nil {
+				links = []string{}
+			}
+			add := func(n ast.Node, kind, text string, related []string) {
+				if text == "" || len(text) > 384 || total > 1<<20 {
+					return
+				}
+				total += len(file) + len(text) + len(fn.Name.Name) + len(related)*128 + 96
+				result.Facts = append(result.Facts, behaviorFact{len(result.Facts), file, line(n.Pos()), line(n.End()), kind, fn.Name.Name, text, related})
+			}
+			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				if total > 1<<20 {
+					return false
+				}
+				switch v := n.(type) {
+				case *ast.CallExpr:
+					if test {
+						text, ref := callExpectation(v, routes)
+						hit := []string{}
+						if result.Symbols[ref] > 0 {
+							hit = append(hit, ref)
+						}
+						add(v, "assertion", text, hit)
+					}
+				case *ast.AssignStmt:
+					if test && len(v.Lhs) == 1 && len(v.Rhs) == 1 {
+						if id, ok := v.Lhs[0].(*ast.Ident); ok && (id.Name == "want" || id.Name == "expected") {
+							if value := shape(v.Rhs[0], 0); value != "…" {
+								add(v, "assertion", id.Name+" = "+value, links)
+							}
+						}
+					}
+				case *ast.IfStmt:
+					if len(v.Body.List) == 0 {
+						return true
+					}
+					cond := shape(v.Cond, 0)
+					if cond == "…" || cond == "(err != nil)" {
+						return true
+					}
+					if test {
+						expr, ok := v.Body.List[0].(*ast.ExprStmt)
+						if !ok {
+							return true
+						}
+						c, ok := expr.X.(*ast.CallExpr)
+						if !ok {
+							return true
+						}
+						s, ok := c.Fun.(*ast.SelectorExpr)
+						if !ok {
+							return true
+						}
+						switch s.Sel.Name {
+						case "Error", "Errorf", "Fatal", "Fatalf", "Fail", "FailNow":
+							add(v, "assertion", "fails when "+cond, links)
+						}
+					} else if ret, ok := v.Body.List[0].(*ast.ReturnStmt); ok {
+						parts := []string{}
+						for _, arg := range ret.Results {
+							parts = append(parts, shape(arg, 0))
+						}
+						add(v, "guard", "if "+cond+" → return "+strings.Join(parts, ", "), links)
+					}
+				}
+				return true
+			})
+			if total > 1<<20 || len(result.Facts) > 4096 {
+				return nil, fmt.Errorf("behavior index exceeds limit")
+			}
+		}
+	}
+	return result, nil
+}

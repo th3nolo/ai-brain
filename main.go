@@ -23,10 +23,11 @@ var version = "dev"
 
 const usage = `wallcheck [-db path] [-listen 127.0.0.1:8080 | -socket path] [-ttl 24h] command
   version                     print the release and embedded SQLite versions
-  map [COMMIT]                export the committed service graph for infra-lens
+  [-behavior] map [COMMIT]    export the service graph with optional behavioral evidence
   replay                      compare file selection across historical merges
+  -socket PATH mcp            serve evidence and preview tools on stdio using WALLCHECK_TOKEN_FILE
   serve                       start one API for walls and analytics
-  ask QUESTION                query the API with a token on stdin, optional -verified and -model NAME
+  ask QUESTION                query the API with a token on stdin, optional -verified and one of -model NAME, -embed NAME or -match ID
   add ID EMAIL                create a user and print a new token
   add-admin ID EMAIL          create a policy administrator and print a new token
   rotate ID                   replace a token for an active account
@@ -46,16 +47,31 @@ func run() error {
 	addr := flag.String("listen", "", "loopback address (default 127.0.0.1:8080)")
 	socket := flag.String("socket", "", "absolute path to a Unix socket")
 	ttl := flag.Duration("ttl", defaultTTL, "token lifetime, 1m to 720h")
+	behavior := flag.Bool("behavior", false, "include test and guard evidence in map")
 	strict := flag.Bool("verified", false, "require live inventory or recently reconciled worklog")
 	model := flag.String("model", "", "local Ollama planner for ask or replay")
+	encoder := flag.String("embed", "", "rank authorized plans with a local Ollama encoder")
+	match := flag.String("match", "", "confirm an embedding suggestion for this question")
 	flag.Usage = func() { fmt.Fprintln(os.Stderr, usage) }
 	flag.Parse()
 	if flag.NArg() == 0 {
 		return errors.New(usage)
 	}
 	command := flag.Arg(0)
+	if *behavior && command != "map" {
+		return errors.New("-behavior is only supported with map")
+	}
+	if (*encoder != "" || *match != "") && (command != "ask" || *model != "" || (*encoder != "" && *match != "")) {
+		return errors.New("use one of -embed, -match or -model with ask")
+	}
 	if *strict && command != "ask" {
 		return errors.New("-verified is only supported with ask")
+	}
+	if command == "mcp" {
+		if flag.NArg() != 1 || *addr != "" || *model != "" || !filepath.IsAbs(*socket) {
+			return errors.New("mcp requires an absolute -socket path and no model or listener")
+		}
+		return runMCP(*socket, os.Getenv("WALLCHECK_TOKEN_FILE"), os.Stdin, os.Stdout)
 	}
 	if command == "replay" {
 		if flag.NArg() != 1 || *addr != "" || *socket != "" {
@@ -67,7 +83,7 @@ func run() error {
 		if flag.NArg() > 2 || *model != "" || *addr != "" || *socket != "" {
 			return errors.New(usage)
 		}
-		return engineering.Map(os.Stdout, flag.Arg(1))
+		return engineering.ExportMap(os.Stdout, flag.Arg(1), *behavior)
 	}
 	if command == "version" && flag.NArg() == 1 {
 		sqlite, _, _ := sqlite3.Version()
@@ -89,7 +105,7 @@ func run() error {
 			if flag.NArg() != 2 {
 				return errors.New(usage)
 			}
-			return ask(endpoint.String(), *socket, *model, flag.Arg(1), *strict)
+			return ask(endpoint.String(), *socket, *model, *encoder, *match, flag.Arg(1), *strict)
 		}
 		if flag.NArg() != 1 {
 			return errors.New(usage)

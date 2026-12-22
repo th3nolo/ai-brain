@@ -42,6 +42,7 @@ func (p plan) definition(a access) (metricDefinition, error) {
 }
 
 type queryInput struct {
+	Match                 string
 	Proposal, Revision    string
 	ReviewVersion         int64 `json:"review_version"`
 	SQL, Question, Metric string
@@ -50,6 +51,10 @@ type queryInput struct {
 	Limit                 *int
 	IncludePII            bool `json:"include_pii"`
 	RequireVerified       bool `json:"require_verified"`
+}
+
+func (in queryInput) hasProposal() bool {
+	return in.Proposal != "" || in.Revision != "" || in.ReviewVersion != 0
 }
 
 func (in queryInput) resolve() (plan, string, error) {
@@ -70,21 +75,19 @@ func (in queryInput) resolve() (plan, string, error) {
 	if in.Kind != "" && !slices.Contains([]string{"file", "project", "chat"}, in.Kind) {
 		return plan{}, "", invalid
 	}
-	for _, m := range metrics {
-		if m.ID != in.Metric {
-			continue
-		}
-		p := plan{dataset: m.Dataset, metric: m.syntax, group: in.Group, kind: in.Kind, limit: 100, from: in.From, to: in.To}
-		if in.Limit != nil {
-			if *in.Limit < 1 || *in.Limit > 100 {
-				return plan{}, "", invalid
-			}
-			p.limit = *in.Limit
-		}
-		p, err := p.validateDates()
-		return p, "metric", err
+	m, ok := metricByID(in.Metric)
+	if !ok {
+		return plan{}, "", invalid
 	}
-	return plan{}, "", invalid
+	p := plan{dataset: m.Dataset, metric: m.syntax, group: in.Group, kind: in.Kind, limit: 100, from: in.From, to: in.To}
+	if in.Limit != nil {
+		if *in.Limit < 1 || *in.Limit > 100 {
+			return plan{}, "", invalid
+		}
+		p.limit = *in.Limit
+	}
+	p, err := p.validateDates()
+	return p, "metric", err
 }
 
 var unverified = failure{409, "current scope lacks fresh reconciled data for this period"}
@@ -185,18 +188,37 @@ func (p plan) quality(r *request, prov *provenance, now int64) error {
 // Only a query's original caller can submit one categorical correction.
 // Do not store free-form feedback, result values or a copy of the prompt.
 func queryFeedback(r *request) (any, error) {
-	var input struct{ Reason string }
+	var input struct {
+		Reason     string
+		Corrected  string `json:"corrected_sql"`
+		Contribute bool   `json:"contribute"`
+	}
 	if r.decode(&input) != nil || !slices.Contains([]string{"metric", "filter", "freshness", "other"}, input.Reason) {
 		return nil, invalid
 	}
 	id := r.PathValue("query")
+	if input.Corrected != "" {
+		p, err := parseSQL(input.Corrected)
+		if err != nil {
+			return nil, invalid
+		}
+		input.Corrected = p.String()
+	}
+	var generation, route, original string
 	var seq int64
-	err := r.tx.QueryRowContext(r.Context(), `SELECT seq FROM audit WHERE action='analytics.query'
- AND actor=? AND json_extract(detail,'$.query_id')=?`, r.user, id).Scan(&seq)
+	err := r.tx.QueryRowContext(r.Context(), `SELECT seq,coalesce(json_extract(detail,'$.guidance.generation'),''),coalesce(json_extract(detail,'$.route'),''),coalesce(json_extract(detail,'$.sql'),'') FROM audit WHERE action='analytics.query'
+ AND actor=? AND json_extract(detail,'$.query_id')=?`, r.user, id).Scan(&seq, &generation, &route, &original)
 	if err != nil {
 		return nil, err
 	}
-	result, err := r.tx.ExecContext(r.Context(), "INSERT INTO query_feedback VALUES(?,?) ON CONFLICT DO NOTHING", seq, input.Reason)
+	var contribution any
+	if input.Contribute {
+		if _, _, ok := correctionPlans(original, input.Corrected); !ok {
+			return nil, invalid
+		}
+		contribution = correctionGeneration(id)
+	}
+	result, err := r.tx.ExecContext(r.Context(), "INSERT INTO query_feedback(query_seq,reason,corrected_sql,contribution) VALUES(?,?,?,?) ON CONFLICT(query_seq) DO NOTHING", seq, input.Reason, input.Corrected, contribution)
 	if err != nil {
 		return nil, err
 	}
@@ -205,14 +227,25 @@ func queryFeedback(r *request) (any, error) {
 		return nil, err
 	}
 	if n == 0 {
-		var old string
-		if err = r.tx.QueryRowContext(r.Context(), "SELECT reason FROM query_feedback WHERE query_seq=?", seq).Scan(&old); err != nil {
+		var old, statement string
+		var contributed bool
+		if err = r.tx.QueryRowContext(r.Context(), "SELECT reason,corrected_sql,contribution IS NOT NULL FROM query_feedback WHERE query_seq=?", seq).Scan(&old, &statement, &contributed); err != nil {
 			return nil, err
 		}
-		if old != input.Reason {
+		if old != input.Reason || statement != input.Corrected || contributed != input.Contribute {
 			return nil, failure{409, "feedback already recorded"}
 		}
 		return map[string]bool{"ok": true}, nil
+	}
+	// Before v8, an embedding event could point at the original candidate.
+	// Never apply a new correction to the earlier source question.
+	if route == "embedding" && generation != id {
+		generation = ""
+	}
+	if generation != "" || input.Corrected != "" {
+		if err := reviseMemory(r, generation, id, input.Corrected); err != nil {
+			return nil, err
+		}
 	}
 	return r.event("analytics.feedback", id, input.Reason)
 }
