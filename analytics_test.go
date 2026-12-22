@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -52,7 +53,7 @@ func (f *fixture) minutes(id string, minutes int) {
 }
 
 func TestUpgradePreservesWallsAndStartsClosed(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "before.db")
+	path := filepath.Join(privateDir(t), "before.db")
 	db, err := sql.Open("sqlite3", path)
 	if err != nil {
 		t.Fatal(err)
@@ -60,7 +61,9 @@ func TestUpgradePreservesWallsAndStartsClosed(t *testing.T) {
 	if _, err = db.Exec(schema); err != nil {
 		t.Fatal(err)
 	}
-	token, err := manage(db, []string{"add", "reader", "reader@firm.example"})
+	token := strings.Repeat("a", 64)
+	digest := sha256.Sum256([]byte(token))
+	_, err = db.Exec("INSERT INTO people VALUES('reader','reader@firm.example',0,?)", digest[:])
 	if err != nil {
 		t.Fatal(err)
 	}

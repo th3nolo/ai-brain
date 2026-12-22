@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Assemble a release from an explicit allowlist. Never copy state or local config.
+set -euo pipefail
+export LC_ALL=C
+umask 022
+version=$(cat VERSION)
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $(go env GOOS) == linux ]]
+name="wallcheck-$version-linux-$(go env GOARCH)"
+mkdir -p dist
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+root=$work/$name
+mkdir -p "$root/deploy"
+install -m 0755 wallcheck deploy/install.sh "$root"
+install -m 0644 README.md SECURITY.md ANALYTICS.md API.md "$root"
+install -m 0644 deploy/{README.md,wallcheck.service,wallcheck.conf} "$root/deploy"
+install -m 0644 "$(go env GOROOT)/LICENSE" "$root/LICENSE.go"
+install -m 0644 "$(go list -m -f '{{.Dir}}' github.com/mattn/go-sqlite3)/LICENSE" "$root/LICENSE.sqlite3"
+(
+  cd "$root"
+  ./wallcheck version >BUILDINFO
+  go version -m ./wallcheck >>BUILDINFO
+  grep -F "wallcheck $version " BUILDINFO
+  grep -Fq 'sqlite_omit_load_extension' BUILDINFO
+  readelf -d ./wallcheck | grep -q 'BIND_NOW'
+  readelf -lW ./wallcheck | grep -q 'GNU_RELRO'
+  readelf -lW ./wallcheck | grep -Eq 'GNU_STACK .* RW '
+  readelf -h ./wallcheck | grep -Eq 'Type: +DYN'
+  sha256sum wallcheck install.sh *.md BUILDINFO LICENSE.* deploy/* >MANIFEST.sha256
+)
+archive="$name.tar.gz"
+tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$work" -cf - "$name" | gzip -n >"$work/$archive"
+
+# Rehearse a clean installation without touching the host or requiring root.
+mkdir "$work/extract"
+tar -xzf "$work/$archive" -C "$work/extract"
+stage="$work/stage"
+DESTDIR="$stage" "$work/extract/$name/install.sh"
+if command -v systemd-analyze >/dev/null; then
+  # No dependency on a running service manager or a writable system root.
+  systemd-analyze --root="$stage" --recursive-errors=no verify wallcheck.service
+  systemd-sysusers --root="$stage" --dry-run
+fi
+script=$PWD/scripts/smoke.sh
+(cd "$stage/usr/local/bin" && bash "$script" unix)
+mv "$work/$archive" dist/
+(cd dist && sha256sum "$archive" | tee "$archive.sha256")

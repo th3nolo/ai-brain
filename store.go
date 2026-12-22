@@ -15,8 +15,10 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
+	"time"
 
-	_ "github.com/mattn/go-sqlite3"
+	"github.com/mattn/go-sqlite3"
 )
 
 //go:embed schema.sql
@@ -25,6 +27,46 @@ var schema string
 //go:embed analytics.sql
 var analyticsSchema string
 
+//go:embed security.sql
+var securitySchema string
+
+func init() {
+	sql.Register("wallcheck", &sqlite3.SQLiteDriver{ConnectHook: func(conn *sqlite3.SQLiteConn) error {
+		_, err := conn.Exec("PRAGMA trusted_schema=OFF; PRAGMA temp_store=MEMORY", nil)
+		return err
+	}})
+}
+
+// SQLite opens its own sidecars. Keep the entire directory out of reach
+// of other users and check existing files before letting SQLite open them.
+func privateState(path string) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() || info.Mode().Perm() != 0700 || info.Sys().(*syscall.Stat_t).Uid != uint32(os.Geteuid()) {
+		return errors.New("database directory must be owned by this user and mode 0700")
+	}
+	for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
+		info, err = os.Lstat(path + suffix)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		st := info.Sys().(*syscall.Stat_t)
+		if !info.Mode().IsRegular() || info.Mode().Perm() != 0600 || st.Uid != uint32(os.Geteuid()) || st.Nlink != 1 {
+			return errors.New("database and sidecars must be private, singly linked regular files owned by this user (0600)")
+		}
+	}
+	return nil
+}
+
 var identifier = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$`)
 
 func openDB(path string) (*sql.DB, error) {
@@ -32,7 +74,7 @@ func openDB(path string) (*sql.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err = os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+	if err = privateState(path); err != nil {
 		return nil, err
 	}
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
@@ -43,15 +85,8 @@ func openDB(path string) (*sql.DB, error) {
 	} else if !errors.Is(err, os.ErrExist) {
 		return nil, err
 	}
-	info, err := os.Lstat(path)
-	if err != nil {
-		return nil, err
-	}
-	if !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
-		return nil, errors.New("database must be a private regular file (0600)")
-	}
 	uri := url.URL{Scheme: "file", Path: path}
-	db, err := sql.Open("sqlite3", uri.String()+"?_foreign_keys=on&_journal_mode=WAL&_synchronous=FULL&_busy_timeout=3000&_txlock=immediate")
+	db, err := sql.Open("wallcheck", uri.String()+"?mode=rw&_secure_delete=on&_foreign_keys=on&_journal_mode=WAL&_synchronous=FULL&_busy_timeout=3000&_txlock=immediate")
 	if err != nil {
 		return nil, err
 	}
@@ -84,9 +119,28 @@ func migrate(db *sql.DB) error {
 		if _, err = tx.Exec(analyticsSchema); err != nil {
 			return err
 		}
+		fallthrough
 	case 2:
+		if _, err = tx.Exec(securitySchema); err != nil {
+			return err
+		}
+		if err = audit(tx, "@operator", "schema.upgrade", "3", map[string]int{"from": version}); err != nil {
+			return err
+		}
+	case 3:
 	default:
 		return fmt.Errorf("unsupported database version %d", version)
+	}
+	// Do not accept new writes if a required policy object is missing.
+	var objects int
+	err = tx.QueryRow(`SELECT count(*) FROM sqlite_schema
+ WHERE (type='trigger' AND name IN ('remember_source','disable_person'))
+ OR (type='view' AND name IN ('readable','cleared','required','clearance'))`).Scan(&objects)
+	if err != nil {
+		return err
+	}
+	if objects != 6 {
+		return errors.New("incomplete enforcement schema")
 	}
 	return tx.Commit()
 }
@@ -101,7 +155,12 @@ func audit(tx *sql.Tx, actor, action, target string, detail any) error {
 }
 
 // Provisioning is local only. The database retains only a digest of each random token.
-func manage(db *sql.DB, args []string) (string, error) {
+const defaultTTL = 24 * time.Hour
+
+func manage(db *sql.DB, args []string, ttl time.Duration) (string, error) {
+	if ttl < time.Minute || ttl > 30*24*time.Hour || ttl%time.Second != 0 {
+		return "", errors.New("token lifetime must be 1m to 720h in whole seconds")
+	}
 	if len(args) < 2 || !identifier.MatchString(args[1]) {
 		return "", errors.New(usage)
 	}
@@ -115,13 +174,21 @@ func manage(db *sql.DB, args []string) (string, error) {
 	rand.Read(raw[:])
 	token := hex.EncodeToString(raw[:])
 	digest := sha256.Sum256([]byte(token))
+	var expiry int64
+	if op == "add" || op == "add-admin" || op == "rotate" || op == "enable" {
+		expiry = time.Now().Add(ttl).Unix()
+	}
+	var detail any
+	if expiry > 0 {
+		detail = map[string]int64{"expires_at": expiry}
+	}
 	switch op {
 	case "add", "add-admin":
 		if len(args) != 3 || !validEmail(args[2]) {
 			return "", errors.New(usage)
 		}
-		_, err = tx.Exec("INSERT INTO people VALUES(?,?,?,?)", id, strings.ToLower(args[2]), op == "add-admin", digest[:])
-	case "rotate", "disable":
+		_, err = tx.Exec("INSERT INTO people(id,email,admin,digest,token_expires) VALUES(?,?,?,?,?)", id, strings.ToLower(args[2]), op == "add-admin", digest[:], expiry)
+	case "rotate", "disable", "enable":
 		if len(args) != 2 {
 			return "", errors.New(usage)
 		}
@@ -131,19 +198,27 @@ func manage(db *sql.DB, args []string) (string, error) {
 			key = nil
 		}
 		var res sql.Result
-		res, err = tx.Exec("UPDATE people SET digest=? WHERE id=?", key, id)
+		res, err = tx.Exec("UPDATE people SET digest=?,token_expires=? WHERE id=? AND (digest IS NULL)=?", key, expiry, id, op == "enable")
 		if err == nil {
 			if n, _ := res.RowsAffected(); n != 1 {
-				return "", errors.New("unknown user")
+				return "", errors.New("unknown user or incompatible account state")
 			}
 		}
 	case "team":
+		if len(args) > 2002 {
+			return "", errors.New("team member limit is 2000")
+		}
+		detail = args[2:]
 		token = ""
 		if _, err = tx.Exec("DELETE FROM teams WHERE team=?", id); err != nil {
 			return "", err
 		}
 		for _, member := range args[2:] {
-			if _, err = tx.Exec("INSERT INTO teams VALUES(?,?)", id, member); err != nil {
+			var added string
+			if err = tx.QueryRow("INSERT INTO teams SELECT ?,id FROM people WHERE id=? AND digest IS NOT NULL RETURNING person", id, member).Scan(&added); err != nil {
+				if errors.Is(err, sql.ErrNoRows) {
+					return "", errors.New("unknown or disabled member")
+				}
 				return "", err
 			}
 		}
@@ -153,7 +228,7 @@ func manage(db *sql.DB, args []string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err = audit(tx, "@operator", op, id, args[2:]); err != nil {
+	if err = audit(tx, "@operator", op, id, detail); err != nil {
 		return "", err
 	}
 	if err = tx.Commit(); err != nil {

@@ -2,7 +2,7 @@
 
 A team can share a report without sharing the underlying documents. Wallcheck stores the query definition and reruns it as each viewer. The same report can correctly show different totals to two colleagues.
 
-This is a single-host adaptation of [Cloudflare’s Town Lake and Skipper architecture](https://blog.cloudflare.com/our-unified-data-platform/). It uses two curated SQL datasets and the existing [resource authorization views](schema.sql). The [version 2 migration](analytics.sql) adds review records, expiring grants, work events, and report definitions. It leaves all analytics access closed at first.
+This is a single-host adaptation of [Cloudflare’s Town Lake and Skipper architecture](https://blog.cloudflare.com/our-unified-data-platform/). It uses two curated SQL datasets and the existing [resource authorization views](schema.sql). The [version 2 migration](analytics.sql) adds review records, expiring grants, work events, and report definitions. It leaves all analytics access closed at first. [Schema v3](security.sql) enforces credential lifetimes and removes incoming grants on disable. Both APIs and the question client ship in the [same package](README.md#one-linux-package).
 
 ## Run it
 

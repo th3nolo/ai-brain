@@ -11,6 +11,8 @@ import (
 	"log"
 	"mime"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -89,7 +91,51 @@ func api(db *sql.DB) http.Handler {
 	handle("POST /v1/analytics/reports", saveReport)
 	handle("GET /v1/analytics/reports/{report}", viewReport)
 	handle("DELETE /v1/analytics/reports/{report}", deleteReport)
-	return mux
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		mux.ServeHTTP(w, r)
+	})
+}
+
+var bearer = regexp.MustCompile(`^[a-f0-9]{64}$`)
+var fieldName = regexp.MustCompile(`^[a-z_]+$`)
+
+// Parse once for validation. Query().Get otherwise silently discards syntax
+// errors and picks the first of potentially conflicting values.
+func validRequest(r *http.Request, body []byte) bool {
+	if len(body) > 0 && (r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodDelete) {
+		return false
+	}
+	if len(r.Header.Values("Content-Encoding")) != 0 || len(r.Header.Values("Content-Type")) > 1 {
+		return false
+	}
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil {
+		return false
+	}
+	for name, values := range query {
+		if len(values) != 1 || len(values[0]) > 256 || !utf8.ValidString(values[0]) || strings.ContainsRune(values[0], 0) {
+			return false
+		}
+		switch name {
+		case "q":
+			if r.Pattern != "GET /v1/matters" && r.Pattern != "GET /v1/resources/{id}/context" && r.Pattern != "GET /v1/analytics/catalog" {
+				return false
+			}
+		case "after":
+			if r.Pattern != "GET /v1/matters" && r.Pattern != "GET /v1/resources" && r.Pattern != "GET /v1/audit" {
+				return false
+			}
+		case "limit":
+			if r.Pattern != "GET /v1/resources/{id}/context" {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // Read the bounded request before acquiring SQLite's writer lock. Verify identity,
@@ -97,7 +143,7 @@ func api(db *sql.DB) http.Handler {
 func execute(db *sql.DB, r *http.Request, fn endpoint) (any, error) {
 	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	unauthorized := failure{401, "authentication required"}
-	if !ok || len(token) != 64 || len(r.Header.Values("Authorization")) != 1 {
+	if !ok || !bearer.MatchString(token) || len(r.Header.Values("Authorization")) != 1 {
 		return nil, unauthorized
 	}
 	body, err := io.ReadAll(r.Body)
@@ -106,6 +152,9 @@ func execute(db *sql.DB, r *http.Request, fn endpoint) (any, error) {
 		if errors.As(err, &limit) {
 			return nil, failure{413, "request too large"}
 		}
+		return nil, invalid
+	}
+	if !validRequest(r, body) {
 		return nil, invalid
 	}
 	if len(body) > 0 {
@@ -123,20 +172,17 @@ func execute(db *sql.DB, r *http.Request, fn endpoint) (any, error) {
 	defer tx.Rollback()
 	req := &request{Request: r.WithContext(ctx), tx: tx, body: body}
 	digest := sha256.Sum256([]byte(token))
-	err = tx.QueryRowContext(ctx, "SELECT id,admin FROM people WHERE digest=?", digest[:]).Scan(&req.user, &req.admin)
+	var expires int64
+	err = tx.QueryRowContext(ctx, "SELECT id,admin,token_expires FROM people WHERE digest=? AND token_expires>unixepoch()", digest[:]).Scan(&req.user, &req.admin, &expires)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, unauthorized
 	}
 	if err != nil {
 		return nil, err
 	}
-	// Persist an authenticated analytics denial without committing a partial
-	// mutation. Only the route template goes into the denial record.
-	analytics := strings.HasPrefix(r.URL.Path, "/v1/analytics/")
-	if analytics {
-		if _, err = tx.ExecContext(ctx, "SAVEPOINT operation"); err != nil {
-			return nil, err
-		}
+	// Keep the denial event, roll back any writes made before the denial.
+	if _, err = tx.ExecContext(ctx, "SAVEPOINT operation"); err != nil {
+		return nil, err
 	}
 	result, err := fn(req)
 	if err != nil {
@@ -144,19 +190,37 @@ func execute(db *sql.DB, r *http.Request, fn endpoint) (any, error) {
 		if errors.Is(err, sql.ErrNoRows) {
 			err = missing
 		}
-		if !analytics || !errors.As(err, &reason) || reason.status >= 500 {
+		if !errors.As(err, &reason) || reason.status >= 500 {
 			return nil, err
 		}
 		if _, e := tx.ExecContext(ctx, "ROLLBACK TO operation"); e != nil {
 			return nil, e
 		}
-		if e := audit(tx, req.user, "analytics.denied", r.Pattern, reason.status); e != nil {
+		action := "access.denied"
+		if strings.Contains(r.Pattern, " /v1/analytics/") || strings.Contains(r.Pattern, "/events/") {
+			action = "analytics.denied"
+		}
+		if e := audit(tx, req.user, action, r.Pattern, reason.status); e != nil {
 			return nil, e
 		}
 		if e := tx.Commit(); e != nil {
 			return nil, e
 		}
 		return nil, err
+	}
+	// Report reads already have a richer query event. Reading the audit
+	// cursor must not append another row to the stream being exported.
+	if (r.Method == "GET" || r.Method == "HEAD") && r.Pattern != "GET /v1/audit" && r.Pattern != "GET /v1/analytics/reports/{report}" {
+		target := r.PathValue("id")
+		if target == "" {
+			target = r.PathValue("matter")
+		}
+		if err = audit(tx, req.user, "access.read", r.Pattern, target); err != nil {
+			return nil, err
+		}
+	}
+	if expires <= time.Now().Unix() {
+		return nil, unauthorized
 	}
 	if err = tx.Commit(); err != nil {
 		return nil, err
@@ -166,8 +230,6 @@ func execute(db *sql.DB, r *http.Request, fn endpoint) (any, error) {
 
 func reply(w http.ResponseWriter, result any, err error) {
 	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
 	code := 200
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -202,7 +264,7 @@ func (r *request) decode(to any) error {
 	for d.More() {
 		name, err := d.Token()
 		key, ok := name.(string)
-		if err != nil || !ok || key != strings.ToLower(key) || seen[key] {
+		if err != nil || !ok || !fieldName.MatchString(key) || seen[key] {
 			return invalid
 		}
 		seen[key] = true

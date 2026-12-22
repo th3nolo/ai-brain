@@ -11,17 +11,24 @@ import (
 	"net/netip"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
+
+	"github.com/mattn/go-sqlite3"
 )
 
-const usage = `wallcheck [-db path] [-listen 127.0.0.1:8080] command
-  serve                       start the loopback API
+var version = "dev"
+
+const usage = `wallcheck [-db path] [-listen 127.0.0.1:8080 | -socket path] [-ttl 24h] command
+  version                     print the release and embedded SQLite versions
+  serve                       start one API for walls and analytics
   ask QUESTION                query the API with a token on stdin, optional -model NAME
   add ID EMAIL                create a user and print a new token
   add-admin ID EMAIL          create a policy administrator and print a new token
-  rotate ID                   replace a token and enable the user
-  disable ID                  invalidate the token
+  rotate ID                   replace a token for an active account
+  enable ID                   re-enable a disabled account with a new token
+  disable ID                  invalidate token and drop incoming grants and teams
   team TEAM [ID ...]          atomically replace all members of a team`
 
 func main() {
@@ -33,14 +40,28 @@ func main() {
 
 func run() error {
 	file := flag.String("db", "state/wallcheck.db", "SQLite database")
-	addr := flag.String("listen", "127.0.0.1:8080", "loopback address")
+	addr := flag.String("listen", "", "loopback address (default 127.0.0.1:8080)")
+	socket := flag.String("socket", "", "absolute path to a Unix socket")
+	ttl := flag.Duration("ttl", defaultTTL, "token lifetime, 1m to 720h")
 	model := flag.String("model", "", "local Ollama planner for ask")
 	flag.Usage = func() { fmt.Fprintln(os.Stderr, usage) }
 	flag.Parse()
 	if flag.NArg() == 0 {
 		return errors.New(usage)
 	}
-	if flag.Arg(0) == "serve" || flag.Arg(0) == "ask" {
+	command := flag.Arg(0)
+	if command == "version" && flag.NArg() == 1 {
+		sqlite, _, _ := sqlite3.Version()
+		fmt.Printf("wallcheck %s (SQLite %s)\n", version, sqlite)
+		return nil
+	}
+	if command == "serve" || command == "ask" {
+		if *socket != "" && (*addr != "" || !filepath.IsAbs(*socket)) {
+			return errors.New("use an absolute -socket path without -listen")
+		}
+		if *addr == "" {
+			*addr = "127.0.0.1:8080"
+		}
 		endpoint, err := netip.ParseAddrPort(*addr)
 		if err != nil || !endpoint.Addr().IsLoopback() || endpoint.Addr().Zone() != "" {
 			return errors.New("a numeric loopback address is required")
@@ -49,11 +70,19 @@ func run() error {
 			if flag.NArg() != 2 {
 				return errors.New(usage)
 			}
-			return ask(endpoint.String(), *model, flag.Arg(1))
+			return ask(endpoint.String(), *socket, *model, flag.Arg(1))
 		}
 		if flag.NArg() != 1 {
 			return errors.New(usage)
 		}
+	}
+	if command != "serve" && (*socket != "" || *addr != "") {
+		return errors.New(usage)
+	}
+	switch command {
+	case "serve", "add", "add-admin", "rotate", "enable", "disable", "team":
+	default:
+		return errors.New(usage)
 	}
 	if *model != "" {
 		return errors.New("-model is only supported with ask")
@@ -64,13 +93,13 @@ func run() error {
 	}
 	defer db.Close()
 	if flag.Arg(0) != "serve" {
-		token, err := manage(db, flag.Args())
+		token, err := manage(db, flag.Args(), *ttl)
 		if err == nil && token != "" {
-			fmt.Println(token)
+			_, err = fmt.Println(token)
 		}
 		return err
 	}
-	listener, err := net.Listen("tcp", *addr)
+	listener, err := listen(*addr, *socket)
 	if err != nil {
 		return err
 	}
@@ -89,4 +118,28 @@ func run() error {
 		defer cancel()
 		return server.Shutdown(drain)
 	}
+}
+
+// Only the service user can create or replace entries in the socket directory.
+// Refuse stale paths instead of unlinking a possibly active listener.
+func listen(addr, socket string) (net.Listener, error) {
+	if socket == "" {
+		return net.Listen("tcp", addr)
+	}
+	dir, err := os.Lstat(filepath.Dir(socket))
+	if err != nil {
+		return nil, err
+	}
+	if !dir.IsDir() || (dir.Mode().Perm() != 0700 && dir.Mode().Perm() != 0750) || dir.Sys().(*syscall.Stat_t).Uid != uint32(os.Geteuid()) {
+		return nil, errors.New("socket directory must be owned by this user with mode 0700 or 0750")
+	}
+	l, err := net.Listen("unix", socket)
+	if err != nil {
+		return nil, err
+	}
+	if err = os.Chmod(socket, 0660); err != nil {
+		l.Close()
+		return nil, err
+	}
+	return l, nil
 }

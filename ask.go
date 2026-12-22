@@ -3,10 +3,12 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"slices"
@@ -21,17 +23,34 @@ type analyst struct {
 	base, token, model string
 }
 
-func ask(addr, model, question string) error {
+func ask(addr, socket, model, question string) error {
 	token, err := bufio.NewReader(io.LimitReader(os.Stdin, 128)).ReadString('\n')
 	if err != nil && err != io.EOF {
 		return err
 	}
 	token = strings.TrimSpace(token)
-	if len(token) != 64 {
+	if !bearer.MatchString(token) {
 		return errors.New("supply one Wallcheck bearer token on standard input")
 	}
+	transport := &http.Transport{Proxy: nil}
+	if socket != "" {
+		// Send only API requests over the service socket. Never reuse its
+		// credential-bearing connection for a separate model process.
+		addr = "wallcheck.local"
+		transport.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
+			var d net.Dialer
+			switch address {
+			case "wallcheck.local:80":
+				return d.DialContext(ctx, "unix", socket)
+			case "127.0.0.1:11434":
+				return d.DialContext(ctx, "tcp", address)
+			default:
+				return nil, errors.New("unexpected destination")
+			}
+		}
+	}
 	client := &http.Client{
-		Transport:     &http.Transport{Proxy: nil},
+		Transport:     transport,
 		Timeout:       60 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
@@ -78,9 +97,12 @@ func (a analyst) send(path string, body any, out any) error {
 	if resp.StatusCode != 200 {
 		return fmt.Errorf("%s returned HTTP %d", path, resp.StatusCode)
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 128<<10))
+	data, err := io.ReadAll(io.LimitReader(resp.Body, (128<<10)+1))
 	if err != nil {
 		return err
+	}
+	if len(data) > 128<<10 {
+		return errors.New("response too large")
 	}
 	return json.Unmarshal(data, out)
 }
@@ -163,7 +185,7 @@ func (a analyst) propose(question string, available []dataset) (string, error) {
 			return "", err
 		}
 		var candidate struct{ SQL *string }
-		if reply.Done && json.Unmarshal([]byte(reply.Message.Content), &candidate) == nil && candidate.SQL != nil {
+		if reply.Done && (&request{body: []byte(reply.Message.Content)}).decode(&candidate) == nil && candidate.SQL != nil {
 			if *candidate.SQL == "" {
 				return "", errors.New("question outside catalog capabilities")
 			}

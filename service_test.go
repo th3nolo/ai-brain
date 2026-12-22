@@ -31,7 +31,7 @@ func (f *fixture) open() {
 
 func (f *fixture) cli(args ...string) string {
 	f.t.Helper()
-	result, err := manage(f.db, args)
+	result, err := manage(f.db, args, defaultTTL)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -40,7 +40,7 @@ func (f *fixture) cli(args ...string) string {
 
 func setup(t *testing.T) *fixture {
 	t.Helper()
-	f := &fixture{t: t, path: filepath.Join(t.TempDir(), "wall.db"), keys: make(map[string]string)}
+	f := &fixture{t: t, path: filepath.Join(privateDir(t), "wall.db"), keys: make(map[string]string)}
 	f.open()
 	t.Cleanup(func() { f.db.Close() })
 	for _, id := range []string{"maya", "leo", "nora", "owen"} {
@@ -261,6 +261,10 @@ func TestInputAndRollback(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.call("owen", "PUT", "/matters/B/wall", `{"mode":"open","emails":[],"expected_version":1}`, 503)
+	f.call("owen", "GET", "/matters/B/wall", "", 503)
+	if _, err := f.db.Exec("DROP TRIGGER stop_audit"); err != nil {
+		t.Fatal(err)
+	}
 	got := f.call("owen", "GET", "/matters/B/wall", "", 200)
 	if !strings.Contains(got, `"version":1`) || !strings.Contains(got, `"leo"`) {
 		t.Fatal(got)
@@ -283,4 +287,13 @@ func TestConcurrentPolicyUpdates(t *testing.T) {
 	if statuses[200] != 1 || statuses[409] != count-1 {
 		t.Fatal(statuses)
 	}
+}
+
+func privateDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	return dir
 }

@@ -1,0 +1,48 @@
+# Wallcheck security review
+
+## Decision for 0.3.0
+
+Use the package for staging on a dedicated Linux host. Production approval depends on the environment and the data owner. This repository review covers the Go API, SQLite policies, migrations, CLI, optional planner boundary, build inputs and service unit. It uses local fixtures and dependency checks. It does not certify a deployment, provide an independent penetration test or establish regulatory compliance.
+
+One tenant owns one OS identity and one private database. The service trusts its host, operator, clock, policy authority and declared sources. A process running as the service UID can manage identities and read the database. A process with only socket access still needs its own bearer token.
+
+## Findings and controls
+
+| Area | Change in this release | Verification |
+| --- | --- | --- |
+| Unbounded credentials | 24-hour default and migration window, explicit lifetime limits, expiry checked during authentication and before committing successful requests | Expiry, rotation, migration and restart tests |
+| Disabled accounts | Disabling clears incoming direct shares, team memberships and dataset grants atomically. Rotation cannot enable a disabled identity. Wall exclusions stay in place. | Disable, re-enable, disabled recipient and blocked matter tests |
+| Document access history | Successful protected reads and authenticated handler rejections now produce audit events. A failed audit write stops content delivery. A savepoint separates denial logging from failed mutations. | Read history, rollback, redaction and simulated audit outage |
+| Storage isolation | Require a service-owned 0700 directory and private single-link database and sidecars. Check for enforcement objects at startup. Disable extension loading in release builds and set [trusted_schema](https://www.sqlite.org/pragma.html#pragma_trusted_schema) off per connection. | File modes, hard links, sidecars, SQLite settings and missing trigger tests |
+| Local API access | The packaged service accepts Unix socket traffic only. The client group has socket access and no access to the state directory. The unit caps memory, tasks and file descriptors. | Unit verification, account dry run and installed socket workflow |
+| Request ambiguity | Reject duplicate authorization and content type headers, unsupported encodings, unrecognized or duplicate parameters, non-ASCII field names and unexpected read/delete bodies. Bound audit pages and planner responses. | Strict request and model tests |
+| Release integrity | Pin the SQLite driver, build a position-independent executable with immediate binding, RELRO and a non-executable stack. Ship an explicit file list, build metadata, dependency notices and SHA-256 checksums. | Package checks, staging install and [Go vulnerability checks](https://go.dev/doc/security/vuln/) on source and binary |
+
+## What was checked
+
+- **Policy enforcement.** The SQL matrix checks 1,152 combinations of grants, membership, wall modes, administrative status and detachment. Integration tests cover project restrictions, retrieval, concurrent policy updates and source history.
+- **Analytics.** Tests cover per-viewer report execution, field approval, grant expiry, redaction before grouping, idempotent work events and deterministic query validation. The optional model transport uses simulated replies. Review any real model and its network policy separately.
+- **Operations.** Tests upgrade v1 and v2 fixtures, reopen the database, verify a restored snapshot and check that revoked access stays revoked. The package runs one scenario on loopback and again over a Unix socket from a clean staged install.
+- **Dependencies.** Use a patched Go release and C toolchain. Go's database covers published Go advisories. Track the [embedded SQLite releases](https://sqlite.org/changes.html), host libc, kernel and systemd separately. Checksums detect a change relative to a trusted digest. They do not authenticate the publisher.
+
+To repeat the checks on Linux with Go 1.27.5 or a newer patched toolchain, install the pinned checker into a directory on your PATH.
+
+```sh
+go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+make package
+make security
+make simulator
+```
+
+## Before accepting real records
+
+1. Complete the [upgrade and installation checklist](deploy/README.md). Verify the socket, state permissions, backup restores and service restart under the actual host security policies.
+2. Enforce per-client rate and connection limits at the gateway. For remote access require authenticated TLS there, preserve one authorization header, disable response caching and redact request bodies, search strings and credentials. Use a separate identity for each end user. Review [OWASP REST guidance](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html).
+3. Protect the database and backups with volume encryption. Export the audit stream to an independently controlled store. Establish retention, disk quotas, alerts for failed requests and audit delivery, and a recovery plan. The local log can be changed by the database operator. Account provisioning in older versions may have recorded email addresses.
+4. Verify ownership and every incoming and outgoing grant when changing personnel. Disabling a user leaves owned resources, existing outgoing shares, reports and wall records intact. The operator can change policy indirectly by managing administrator identities. Use separate privileged accounts and monitor their activity.
+5. Define a maximum age for policy data, monitor updates and block traffic at the gateway when that limit is exceeded. The last accepted wall remains effective until replaced. Ensure input provenance is complete. A user who can read material can copy it outside this service.
+6. Benchmark the intended dataset, concurrency, account turnover and audit volume. Set capacity and recovery targets. The single SQLite writer serializes operations and there is no replicated failover. Aggregate results can identify small groups.
+
+## Reporting and response
+
+Report sensitive concerns privately to the repository owner using an agreed secure channel. Keep real documents, credentials and identifying details out of public issues. For a suspected credential disclosure, disable the identity, preserve the relevant events, review outgoing shares and provision fresh credentials only after the scope is understood.

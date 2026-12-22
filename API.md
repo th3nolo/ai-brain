@@ -1,8 +1,8 @@
 # HTTP API
 
-The service listens on `127.0.0.1:8080` by default. All routes except `GET /healthz` require `Authorization: Bearer <token>`. The local operator issues tokens with the CLI. User IDs in headers or JSON cannot select the acting user.
+The Linux package listens on `/run/wallcheck/api.sock`. The development command defaults to `127.0.0.1:8080`. All routes except `GET /healthz` require `Authorization: Bearer <token>`. The local operator issues tokens with the CLI. User IDs in headers or JSON cannot select the acting user.
 
-Send UTF-8 JSON objects with `Content-Type: application/json`. Use lowercase field names. Maximum request size is 256 KiB. Successful calls return JSON with HTTP 200. Mutating link and share routes take an empty body. Identifiers for users, teams, and matters are 1–64 ASCII letters, digits, dots, hyphens, or underscores beginning with a letter or digit.
+Send UTF-8 JSON objects with `Content-Type: application/json`. Use lowercase ASCII field names and unique keys. Supply each documented query parameter at most once. Only unencoded bodies are accepted. GET, HEAD and DELETE take no body. Maximum request size is 256 KiB. Successful calls return JSON with HTTP 200. Mutating link and share routes take an empty body. Identifiers for users, teams, and matters are 1–64 ASCII letters, digits, dots, hyphens, or underscores beginning with a letter or digit.
 
 ## Analytics
 
@@ -53,18 +53,24 @@ The caller pushes one complete snapshot per matter, up to 2,000 addresses. On co
 | `DELETE /v1/resources/{id}/shares/{kind}/{target}` | Remove that user or team grant. Other grants can still apply. |
 | `GET /v1/resources/{project}/context?q=review&limit=5` | Return readable matching files ranked by substring occurrences, breaking ties by ID. Limit is 1–10. |
 
-Lists return at most 100 rows. Pass the last ID or audit sequence in `after`. Text search uses SQLite’s built-in ASCII case folding. Projects and chats can each have 100 live sources. Project creation defaults to filtered mode. Restricted mode adds every file’s matter to the project gate. File grants remain independent of project grants.
+Lists return at most 100 rows. Audit pages may stop earlier at a detail size of 1 MiB. Continue until an empty page. Pass the last ID or audit sequence in `after`. Text search uses SQLite’s built-in ASCII case folding. Projects and chats can each have 100 live sources. Project creation defaults to filtered mode. Restricted mode adds every file’s matter to the project gate. File grants remain independent of project grants.
 
 A caller attaching a whole project to a chat must be able to read every file. A chat reader needs permission on the chat and clearance for every inherited matter. A separate grant is needed to see each source’s metadata. Owners also lose access when blocked.
 
 When integrating a model, declare all inputs used by the derived work. Retrieve context immediately before use and discard it after the request. Link the project or all input files when saving the chat. The API cannot discover material copied outside this flow or recall bytes already delivered.
+
+## Audit coverage
+
+Successful writes, queries, resource opens, context retrieval, catalog, wall and list reads are audited in their authorization transaction. Access events include the actor, route template and primary object ID where applicable. Query events use the normalized plan. Handler denials after authentication record the route template and status, excluding request values. A failed audit insert prevents a protected result from being returned.
+
+Repeated identical work events do not create a second ingestion event. Audit exports, health checks, routing and transport errors, input errors before authentication and invalid credentials are outside this stream. Monitor those at the gateway. Keep audit exports protected.
 
 ## Errors
 
 | Status | Meaning |
 | --- | --- |
 | 400 / 413 / 415 | Invalid request, oversized body, or wrong media type |
-| 401 | Missing, invalid, disabled, or replaced token |
+| 401 | Missing, invalid, expired, disabled, or replaced token |
 | 403 | Admin access required or direct share blocked. A blocked share omits the matter name. |
 | 404 | Unknown or inaccessible content. Both return `{"error":"not found"}`. |
 | 409 | Stale wall version or source limit reached |

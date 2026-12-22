@@ -2,7 +2,20 @@
 
 A Linux service for enforcing legal matter restrictions on files, projects, conversations, retrieval, and shared analytics. It runs as a single Go binary with an embedded SQLite schema. The server starts empty and uses its own identities, grants, and policy records.
 
-[Run the service](#run-the-service) · [HTTP API](API.md) · [Analytics and questions](ANALYTICS.md) · [Linux operations](deploy/README.md) · [Optional browser simulator](https://th3nolo.github.io/ethical-walls-poc/)
+[Install the Linux package](#one-linux-package) · [Security review](SECURITY.md) · [Run the service](#run-the-service) · [HTTP API](API.md) · [Analytics and questions](ANALYTICS.md) · [Linux operations](deploy/README.md) · [Optional browser simulator](https://th3nolo.github.io/ethical-walls-poc/)
+
+## One Linux package
+
+Wallcheck 0.3.0 ships the ethical wall service, governed analytics and question CLI together. Both APIs use the same account, transaction, audit log and SQLite database. The package includes a systemd unit, service account definition, installer, documentation and build metadata. Production mode uses a Unix socket. The browser simulator remains a separate learning aid.
+
+Build on Linux with a current patched Go toolchain, GCC, Make, Bash, binutils, GNU tar, gzip, curl and jq. From a checkout, run the following commands.
+
+```sh
+make package
+(cd dist && sha256sum -c *.tar.gz.sha256)
+```
+
+The build verifies a clean staged installation by running the end-to-end scenario from the extracted package. Follow the [installation guide](deploy/README.md#installation) and [deployment checklist](SECURITY.md#before-accepting-real-records). **Existing systems must back up before upgrade. Legacy tokens expire 24 hours after migration.**
 
 ## Inspiration
 
@@ -37,7 +50,7 @@ A new dataset is closed until an administrator approves columns and issues a tim
 
 ## Run the service
 
-Use Linux, Go 1.25 or newer with cgo enabled, a C compiler, and Make. The [SQLite driver](https://github.com/mattn/go-sqlite3) is the only Go module dependency. The smoke test uses Bash, curl and jq.
+For local development, use Linux, a patched Go toolchain with cgo enabled (tested on Go 1.27.5), a C compiler, and Make. The [SQLite driver](https://github.com/mattn/go-sqlite3) is the only Go module dependency. The smoke test uses Bash, curl and jq.
 
 ```sh
 git clone https://github.com/th3nolo/ethical-walls-poc.git
@@ -48,7 +61,7 @@ make smoke
 
 `make smoke` builds the binary and runs [a real HTTP scenario](scripts/smoke.sh) on a temporary loopback port. It creates accounts, writes policies, shares a conversation, queries work minutes, shares a report, removes a source, changes clearance, restarts the service, and verifies revocation across both APIs. Its database is disposable.
 
-For a persistent instance, provision local identities once. These examples keep the tokens in shell variables. Protect them as credentials.
+For a persistent instance, provision local identities once. These examples keep 24-hour tokens in shell variables. Protect them as credentials.
 
 ```sh
 make build
@@ -77,10 +90,11 @@ api "$admin" GET audit
 # Optional analytics setup uses these same users, token variables and file.
 ```
 
-Continue with the [analytics walkthrough](ANALYTICS.md#run-it) or stop the server with `kill -TERM "$pid"`. The default database is `state/wallcheck.db`. The server binds to loopback only. See the [API reference](API.md) for supported operations, status codes, and limits.
+Continue with the [analytics walkthrough](ANALYTICS.md#run-it) or stop the server with `kill -TERM "$pid"`. The default database is `state/wallcheck.db`. The development command binds to numeric loopback. The packaged unit accepts only Unix socket connections. See the [API reference](API.md) for supported operations, status codes, and limits.
 
 ## Verification and scope
 
+- `make security` runs govulncheck on source and binary. See [security review](SECURITY.md) for setup and scope.
 - `make test` checks formatting and module integrity, runs Go vet, and executes the [integration tests](service_test.go) under the race detector. Tests include concurrent policy writes, rollback on audit failure, and access after restarting.
 - The [SQL policy test](policy_test.go) checks 1,152 combinations of two walls, direct and team grants, team membership, admin status, and source removal.
 - `make simulator` runs the optional Node.js tests for the [standalone simulator](docs/). GitHub Pages uses fictional data and its own JavaScript implementation. The Go service never trusts browser decisions or serves fixture data.
