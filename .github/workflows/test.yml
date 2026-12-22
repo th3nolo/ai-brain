@@ -27,6 +27,8 @@ jobs:
         env:
           INFRA_LENS_ROOT: .infra-tools/infra-lens
       - run: go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+      - name: Check employee questions and reviewed variants
+        run: python3 test/question_check.py ./ai-brain > dist/team-questions.json
       - run: make security
       - run: make simulator
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -45,6 +47,7 @@ jobs:
           path: |
             dist/metric-evals.jsonl
             dist/company-scorecard.json
+            dist/team-questions.json
             dist/analyst-scorecard.json
             dist/knowledge-scorecard.json
             dist/replay.json

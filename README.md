@@ -41,7 +41,9 @@ The [research API](API.md#company-research) serves employees and the read-only `
 
 ## What counts as a good answer?
 
-Can an employee resolve the question from a current source they can open? Does the system flag uncertainty and stop showing a withdrawn answer? `make evals` checks [fictional company questions](test/company.json) and writes separate results for retrieval, abstention, permissions and review workflows to `dist/company-scorecard.json`. Real deployment quality needs evaluation with your own teams, language and sources.
+Can an employee resolve the question from a current source they can open? Does the system flag uncertainty and stop showing a withdrawn answer? `make evals` checks [fictional company questions](test/company.json) and writes separate results for retrieval, abstention, permissions and review workflows to `dist/company-scorecard.json`. Before a rollout, test how people phrase questions in each working language.
+
+**Will a different wording get the same answer?** AI Brain reuses a reviewed answer when the question matches after normalizing whitespace. A paraphrase can still find the passage through keyword search. Review other phrasings explicitly if the team needs the approved answer for them. [See the English and Spanish example](GUIDE.md#ask-in-another-language).
 
 ## One Linux package
 
