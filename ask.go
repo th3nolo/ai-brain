@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,9 +22,10 @@ import (
 type analyst struct {
 	client             *http.Client
 	base, token, model string
+	verified           bool
 }
 
-func ask(addr, socket, model, question string) error {
+func ask(addr, socket, model, question string, verified bool) error {
 	token, err := bufio.NewReader(io.LimitReader(os.Stdin, 128)).ReadString('\n')
 	if err != nil && err != io.EOF {
 		return err
@@ -54,7 +56,7 @@ func ask(addr, socket, model, question string) error {
 		Timeout:       60 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	agent := analyst{client: client, base: "http://" + addr + "/v1/analytics", token: token, model: model}
+	agent := analyst{client: client, base: "http://" + addr + "/v1/analytics", token: token, model: model, verified: verified}
 	result, err := agent.answer(question)
 	if err != nil {
 		return err
@@ -112,8 +114,14 @@ func (a analyst) answer(question string) (queryResult, error) {
 	if len(question) > 512 || strings.TrimSpace(question) == "" {
 		return answer, invalid
 	}
-	body := map[string]string{"question": question}
-	if a.model != "" {
+	body := map[string]any{"question": question}
+	// Deterministic mappings take priority. Never let a planner guess a
+	// missing business definition or change a recognized request.
+	_, parseErr := parseQuestion(question)
+	if parseErr == clarify {
+		return answer, clarify
+	}
+	if a.model != "" && parseErr != nil {
 		var catalog []struct {
 			dataset
 			access
@@ -142,11 +150,20 @@ func (a analyst) answer(question string) (queryResult, error) {
 		if err != nil {
 			return answer, err
 		}
-		body = map[string]string{"sql": sql}
+		body = map[string]any{"sql": sql}
+	}
+	if a.verified {
+		body["require_verified"] = true
 	}
 	err := a.send("/query", body, &answer)
 	return answer, err
 }
+
+//go:embed guidance/runbook.md
+var runbook string
+
+//go:embed guidance/knowledge.md
+var knowledge string
 
 const instructions = `Return JSON containing one "sql" string. Return an empty string if the request
 cannot be answered exactly. Use only the supplied datasets and reviewed fields.
@@ -166,7 +183,7 @@ func (a analyst) propose(question string, available []dataset) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	prompt := instructions + string(metadata)
+	prompt := runbook + "\n" + knowledge + "\n" + instructions + string(metadata)
 	for range 2 {
 		var reply struct {
 			Message struct{ Content string }

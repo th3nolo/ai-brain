@@ -1,4 +1,4 @@
-.PHONY: build check test smoke simulator package security
+.PHONY: build check test smoke simulator package security evals
 
 TAGS = netgo osusergo sqlite_omit_load_extension
 VERSION := $(shell cat VERSION)
@@ -25,5 +25,10 @@ security: build
 	govulncheck -tags 'netgo,osusergo,sqlite_omit_load_extension' ./...
 	govulncheck -mode=binary ./wallcheck
 
-package: test smoke
+evals:
+	mkdir -p dist
+	go test -tags '$(TAGS)' -race -count=1 -json -run '^TestMetric' ./... >dist/metric-evals.jsonl || { cat dist/metric-evals.jsonl; exit 1; }
+	test "$$(grep -c '"Action":"pass".*"Test":"TestMetricEvaluations/' dist/metric-evals.jsonl)" -ge 24
+
+package: test smoke evals
 	bash scripts/package.sh

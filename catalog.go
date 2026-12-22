@@ -18,10 +18,11 @@ type column struct {
 }
 
 type dataset struct {
-	Name        string   `json:"name"`
-	Description string   `json:"description"`
-	Lineage     []string `json:"lineage"`
-	Columns     []column `json:"columns"`
+	Name        string             `json:"name"`
+	Description string             `json:"description"`
+	Lineage     []string           `json:"lineage"`
+	Columns     []column           `json:"columns"`
+	Metrics     []metricDefinition `json:"metrics"`
 }
 
 var resourceFields = []column{
@@ -31,11 +32,14 @@ var resourceFields = []column{
 }
 
 var datasets = []dataset{
-	{"inventory", "One row per readable resource.", []string{"resources", "readable", "people"}, resourceFields},
-	{"worklog", "One row per work event on a readable resource.", []string{"work_events", "resources", "readable", "people"},
-		append(slices.Clone(resourceFields),
-			column{"day", "UTC work date.", false, "e.day"},
-			column{"minutes", "Whole minutes spent on this event.", false, "e.minutes"})},
+	{Name: "inventory", Description: "One row per currently readable resource.", Lineage: []string{"fact_inventory", "dim_resource", "readable"}, Columns: resourceFields},
+	{Name: "worklog", Description: "One event per (resource, event ID) on a currently readable resource.", Lineage: []string{"fact_worklog", "dim_resource", "dim_calendar", "readable"},
+		Columns: append(slices.Clone(resourceFields),
+			column{"day", "UTC work date, YYYY-MM-DD.", false, "d.day"},
+			column{"month", "Calendar month, YYYY-MM.", false, "d.month"},
+			column{"quarter", "Calendar quarter, YYYY-Q1 through YYYY-Q4.", false, "d.quarter"},
+			column{"year", "Four-digit calendar year.", false, "d.year"},
+			column{"minutes", "Whole minutes per event, 1 through 1440.", false, "e.minutes"})},
 }
 
 func lookupDataset(name string) (dataset, error) {
@@ -57,6 +61,7 @@ func (d dataset) field(name string) (column, bool) {
 }
 
 type access struct {
+	Steward  string   `json:"steward,omitempty"`
 	Version  int64    `json:"version"`
 	Approved []string `json:"approved"`
 	Expires  int64    `json:"expires_at"`
@@ -66,10 +71,10 @@ type access struct {
 func datasetAccess(r *request, d dataset) (access, error) {
 	a := access{Approved: []string{}}
 	ctx := r.Context()
-	err := r.tx.QueryRowContext(ctx, `SELECT v.version,coalesce(g.expires,0),coalesce(g.pii,0)
+	err := r.tx.QueryRowContext(ctx, `SELECT coalesce(v.steward,''),v.version,coalesce(g.expires,0),coalesce(g.pii,0)
  FROM dataset_reviews v LEFT JOIN dataset_grants g
  ON v.dataset=g.dataset AND g.person=? AND g.expires>unixepoch()
- WHERE v.dataset=?`, r.user, d.Name).Scan(&a.Version, &a.Expires, &a.PII)
+ WHERE v.dataset=?`, r.user, d.Name).Scan(&a.Steward, &a.Version, &a.Expires, &a.PII)
 	if errors.Is(err, sql.ErrNoRows) {
 		return a, nil
 	}
@@ -107,11 +112,18 @@ func catalog(r *request) (any, error) {
 		}
 		// Filter before searching so a search hit cannot reveal a pending field.
 		if !r.admin {
+			if a.Expires == 0 {
+				a.Steward = ""
+			}
 			d.Columns = slices.DeleteFunc(slices.Clone(d.Columns), func(c column) bool { return !slices.Contains(a.Approved, c.Name) })
 		}
+		d.Metrics = visibleMetrics(d.Name, a)
 		match := strings.Contains(strings.ToLower(d.Name+" "+d.Description), q)
 		for _, c := range d.Columns {
 			match = match || strings.Contains(strings.ToLower(c.Name+" "+c.Description), q)
+		}
+		for _, m := range d.Metrics {
+			match = match || strings.Contains(strings.ToLower(m.ID+" "+m.Definition), q)
 		}
 		if match {
 			entries = append(entries, entry{d, a})
@@ -148,8 +160,8 @@ func reviewDataset(r *request) (any, error) {
 		return nil, failure{409, "dataset version conflict"}
 	}
 	ctx := r.Context()
-	if _, err = r.tx.ExecContext(ctx, `INSERT INTO dataset_reviews VALUES(?,1)
- ON CONFLICT(dataset) DO UPDATE SET version=version+1`, d.Name); err != nil {
+	if _, err = r.tx.ExecContext(ctx, `INSERT INTO dataset_reviews(dataset,version,steward) VALUES(?,1,?)
+ ON CONFLICT(dataset) DO UPDATE SET version=version+1,steward=excluded.steward`, d.Name, r.user); err != nil {
 		return nil, err
 	}
 	// A reviewer cannot silently broaden any outstanding grant.
@@ -164,7 +176,7 @@ func reviewDataset(r *request) (any, error) {
 			return nil, err
 		}
 	}
-	result := map[string]any{"version": old.Version + 1, "approved": change.Columns}
+	result := map[string]any{"version": old.Version + 1, "approved": change.Columns, "steward": r.user}
 	if err = audit(r.tx, r.user, "analytics.review", d.Name, result); err != nil {
 		return nil, err
 	}

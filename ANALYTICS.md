@@ -2,7 +2,7 @@
 
 A team can share a report without sharing the underlying documents. Wallcheck stores the query definition and reruns it as each viewer. The same report can correctly show different totals to two colleagues.
 
-This is a single-host adaptation of [Cloudflare’s Town Lake and Skipper architecture](https://blog.cloudflare.com/our-unified-data-platform/). It uses two curated SQL datasets and the existing [resource authorization views](schema.sql). The [version 2 migration](analytics.sql) adds review records, expiring grants, work events, and report definitions. It leaves all analytics access closed at first. [Schema v3](security.sql) enforces credential lifetimes and removes incoming grants on disable. Both APIs and the question client ship in the [same package](README.md#one-linux-package).
+This is a single-host adaptation of [Cloudflare’s Town Lake and Skipper architecture](https://blog.cloudflare.com/our-unified-data-platform/). It uses two curated SQL datasets and the existing [resource authorization views](schema.sql). The [version 2 migration](analytics.sql) adds review records, expiring grants, work events, and report definitions. It leaves all analytics access closed at first. [Schema v3](security.sql) enforces credential lifetimes and removes incoming grants on disable. [Schema v4](dimensions.sql) adds facts, calendar dimensions, checks, feedback and report versioning. Both APIs and the question client ship in the [same package](README.md#one-linux-package).
 
 ## Run it
 
@@ -34,7 +34,7 @@ api "$reader" GET "analytics/reports/$report"  # now 403
 | Dataset | Grain and lineage | Reviewable fields |
 | --- | --- | --- |
 | `inventory` | One row per resource readable by the caller | `kind`, `matter`, `owner_email` |
-| `worklog` | One work event joined to its resource and checked against current readability | Same fields plus `day` and `minutes` |
+| `worklog` | One work event joined to its resource and checked against current readability | Same fields plus `day`, `month`, `quarter`, `year` and `minutes` |
 
 These datasets join existing records with incoming facts in SQLite. No document body, title, user credential, or audit payload is in the analytical schema. The primary matter is the grouping key. All historical matters still participate in access checks.
 
@@ -43,6 +43,62 @@ These datasets join existing records with incoming facts in SQLite. No document 
 3. The compiler checks all referenced columns, including filters. An approved dataset permits row counts. Unapproved fields are hidden from ordinary catalog searches.
 4. The SQL join against `readable` runs under the viewer’s identity. Only authorized rows contribute to totals, ordering, or truncation. No result cache exists.
 5. Owner email is explicitly classified as sensitive. A masked query groups all addresses into one `[redacted]` bucket **before** counting. Raw email requires column approval, a `pii:true` grant, and `include_pii:true` in that direct request. Saved reports and the CLI never request raw values.
+
+## Canonical metrics
+
+Wallcheck follows [Anthropic’s guidance on self-service analytics](https://claude.com/es/resources/articles/how-anthropic-enables-self-service-data-analytics-with-claude) and uses a [dimensional model](https://en.wikipedia.org/wiki/Dimensional_modeling). Each measure in [metrics.go](metrics.go) has a stable ID, definition, unit and version. The dataset reviewer is its steward. The catalog exposes executable metrics to callers with a current grant and the required approvals.
+
+| ID | Fact grain | Calculation | Interpretation |
+| --- | --- | --- | --- |
+| `resource_count` | One current resource | Count inventory rows | Multiple shares, attached sources and work entries do not multiply the count. |
+| `event_count` | One event key within a resource | Count worklog rows | Replays of the same event key count once. |
+| `logged_minutes` | One event key within a resource | Sum recorded minutes | Overlapping entries both contribute. This is unsuitable for inferring invoices or utilization. |
+
+The two fact views read operational records directly. They join to the same resource dimension by resource ID. That dimension supplies the resource kind, primary matter and owner key. Calendar attributes come from one unique UTC date per work day. Months look like `2024-04`, quarters like `2024-Q2` and years like `2024`. Every level requires its own approval. Range predicates require the day column. The model uses current permissions and current resource attributes even when filtering historical work. It has no historical inventory snapshots.
+
+Use a metric ID to avoid generating SQL. Supply exactly one of `metric`, `question` or `sql` on `POST /v1/analytics/query`. Named metrics accept optional `group_by`, `kind`, `limit` and paired inclusive `from` and `to`. The same approval, date and PII rules apply to every input path.
+
+```json
+{"metric":"logged_minutes","group_by":"quarter","kind":"file","from":"2024-01-01","to":"2024-12-31","require_verified":true}
+```
+
+Each answer includes a random `query_id` and a `provenance` object with metric definition, unit, metric version, steward, grain, lineage, semantic source, quality and the oldest applicable check timestamp. The top-level `version` is the dataset review version. The execution time `as_of` is distinct from source recency. Review the returned SQL, filters, redaction and truncation before drawing conclusions.
+
+## Reconcile a closed period
+
+Continue from the fresh [setup above](#run-it) immediately after ingesting the work entry, before revoking Leo’s grant. The source system independently reports one event and 30 cumulative minutes through June 30. Always inspect `matched`. A mismatch withdraws the previous check and returns HTTP 200 with `matched:false` so the withdrawal can commit.
+
+```sh
+api "$owner" PUT "resources/$file/work-check" '{"through":"2026-06-30","events":1,"minutes":30}' | jq -e '.matched'
+answer=$(api "$reader" POST analytics/query '{"metric":"logged_minutes","group_by":"matter","from":"2026-06-01","to":"2026-06-30","require_verified":true}')
+printf '%s\n' "$answer" | jq '{rows,provenance}'
+printf '%s\n' "$reader" | ./wallcheck -verified ask 'Total minutes by matter from 2026-06-01 to 2026-06-30?'
+```
+
+Only a currently cleared resource owner can reconcile it. The through date must precede today in UTC. Totals cover all work on that resource from inception through the cutoff, including a zero count and zero minutes when appropriate. Late events for a checked date invalidate the check. An idempotent retry or a later work date leaves it intact.
+
+| Quality | Meaning |
+| --- | --- |
+| `live` | The current inventory is read in the authorization transaction. |
+| `reconciled` | Every currently readable resource matching the kind filter has a matching check covering the end date made in the past 24 hours. |
+| `unbounded` | No closed period was specified for the worklog. |
+| `empty_scope` | No resources in scope are readable. |
+| `incomplete` | At least one visible resource lacks a covering check. |
+| `stale` | All checks cover the end date but at least one is expired or dated in the future. |
+
+Exploratory queries return quality alongside rows. Set `require_verified:true` on a query or saved report to return 409 without results unless the status is live or reconciled. A strict worklog report needs a bounded period. Set the flag again when creating the report, since the SQL string contains no quality controls. A saved report pins its metric version and recalculates quality for each viewer. A version conflict requires an owner to review and recreate the report.
+
+## Corrections and evaluation
+
+A caller can record a single categorical correction on their own query. Valid reasons are `metric`, `filter`, `freshness` and `other`. The same correction is idempotent. A conflicting correction returns 409. Corrections have no effect on business definitions or access.
+
+```sh
+id=$(printf '%s\n' "$answer" | jq -er .query_id)
+api "$reader" PUT "analytics/feedback/$id" '{"reason":"filter"}'
+api "$admin" GET analytics/quality
+```
+
+The admin endpoint aggregates successful v4 queries and correction counts over 30 days by measure, input path and quality. Model proposals arrive through the SQL path. The counts measure reported corrections, with no inference about unreported errors. Review them with the [evaluation suite](metrics_test.go). Run `make evals` for a fixed dataset with hidden rows, duplicate shares, an idempotent retry and a quarter boundary. All 24 questions and their SQL replays must pass. CI publishes the per-case JSON stream under the tested commit.
 
 ## HTTP API
 
@@ -55,8 +111,8 @@ The [main API conventions](API.md) apply. Each write body is a flat JSON object.
 | `PUT /v1/analytics/grants/{dataset}/{person}` | Admin sets `{"version":1,"ttl_seconds":3600,"pii":false}`. Duration is 1 to 86,400 seconds. A missing review or stale version returns 409. |
 | `DELETE /v1/analytics/grants/{dataset}/{person}` | Revoke the grant immediately. |
 | `PUT /v1/resources/{id}/events/{event}` | A cleared resource owner sends `{"day":"2026-06-01","minutes":30}`. Use a stable, non-sensitive event ID per resource, a UTC date, and 1 to 1,440 whole minutes. Same-key retries with the same data are idempotent. Different data returns 409. |
-| `POST /v1/analytics/query` | Supply `sql` or `question`, up to 512 bytes. Optionally request raw email with `include_pii`. Missing clearance to a dataset or column returns 403. Hidden resources contribute zero rows. |
-| `POST /v1/analytics/reports` | A team member saves `{"team":"deal","sql":"SELECT COUNT(*) FROM inventory"}` and receives an ID. Only the validated definition is stored. |
+| `POST /v1/analytics/query` | Supply a metric or up to 512 bytes of `sql` or `question`. Optionally request raw email with `include_pii`. Missing clearance to a dataset or column returns 403. Hidden resources contribute zero rows. |
+| `POST /v1/analytics/reports` | A team member saves `{"team":"deal","sql":"SELECT COUNT(*) FROM inventory"}` and receives an ID. The validated definition, metric version and optional `require_verified` flag are stored. |
 | `GET /v1/analytics/reports/{id}` | Owner or current team member reruns the definition under their own credentials. Other users get 404. |
 | `DELETE /v1/analytics/reports/{id}` | The report owner removes the definition. |
 
@@ -78,9 +134,9 @@ Choose `COUNT(*)` or `SUM(minutes)`. Group by at most one dimension. Repeat that
 
 ## Ask in plain English
 
-Without a model, `ask` sends a question to a deterministic parser. Start with “how many”, “count”, or “total”, then use “files”, “projects”, “chats”, “resources”, “events”, or “minutes”. Optionally append “by matter”, “by kind”, “by day”, or “by owner email”. Worklog questions also accept “from YYYY-MM-DD to YYYY-MM-DD”. Unknown phrasing returns 422.
+Without a model, `ask` sends a question to a deterministic parser. Start with “how many”, “count”, or “total”, then use “files”, “projects”, “chats”, “resources”, “events”, or “minutes”. Optionally append “by matter”, “by kind”, “by day”, “by month”, “by quarter”, “by year”, or “by owner email”. Worklog questions also accept “from YYYY-MM-DD to YYYY-MM-DD”. Unknown phrasing returns 422.
 
-For broader wording, [the CLI](ask.go) can use an installed local model supporting [Ollama structured outputs](https://docs.ollama.com/capabilities/structured-outputs). Set `MODEL` to its local name. No model is installed or contacted by default.
+The CLI uses the deterministic grammar first, even with a model selected. It requests clarification for recognized ambiguous terms such as billable time or active users. The optional planner receives the embedded [analysis runbook](guidance/runbook.md), [metric routing guidance](guidance/knowledge.md) and filtered catalog. For broader wording, [the CLI](ask.go) can use an installed local model supporting [Ollama structured outputs](https://docs.ollama.com/capabilities/structured-outputs). Set `MODEL` to its local name. No model is installed or contacted by default.
 
 ```sh
 printf '%s\n' "$reader" | ./wallcheck -model "$MODEL" ask 'Which five matters took the most time?'

@@ -1,6 +1,6 @@
 # Wallcheck security review
 
-## Decision for 0.3.0
+## Decision for 0.4.0
 
 Use the package for staging on a dedicated Linux host. Production approval depends on the environment and the data owner. This repository review covers the Go API, SQLite policies, migrations, CLI, optional planner boundary, build inputs and service unit. It uses local fixtures and dependency checks. It does not certify a deployment, provide an independent penetration test or establish regulatory compliance.
 
@@ -8,7 +8,7 @@ One tenant owns one OS identity and one private database. The service trusts its
 
 ## Findings and controls
 
-| Area | Change in this release | Verification |
+| Area | Current control | Verification |
 | --- | --- | --- |
 | Unbounded credentials | 24-hour default and migration window, explicit lifetime limits, expiry checked during authentication and before committing successful requests | Expiry, rotation, migration and restart tests |
 | Disabled accounts | Disabling clears incoming direct shares, team memberships and dataset grants atomically. Rotation cannot enable a disabled identity. Wall exclusions stay in place. | Disable, re-enable, disabled recipient and blocked matter tests |
@@ -18,11 +18,17 @@ One tenant owns one OS identity and one private database. The service trusts its
 | Request ambiguity | Reject duplicate authorization and content type headers, unsupported encodings, unrecognized or duplicate parameters, non-ASCII field names and unexpected read/delete bodies. Bound audit pages and planner responses. | Strict request and model tests |
 | Release integrity | Pin the SQLite driver, build a position-independent executable with immediate binding, RELRO and a non-executable stack. Ship an explicit file list, build metadata, dependency notices and SHA-256 checksums. | Package checks, staging install and [Go vulnerability checks](https://go.dev/doc/security/vuln/) on source and binary |
 
+## Analytics assurance
+
+The metric compiler consumes typed fields and fixed expressions. Facts, quality and reports always use the viewer's current access. A check reconciles counts and summed minutes for one resource against owner-supplied controls. Matched totals cannot detect offsetting mistakes, fraudulent input, an omitted resource or incorrect matter assignment. Checks do not authorize access. Review the steward, approved fields, declared sources and trustworthiness of the ingestion identity before relying on a result.
+
+Query IDs are random references. Only the original caller can record a correction, once per query. Feedback uses a fixed vocabulary. The administrative summary excludes user IDs, prompts and values. Administrators still have access to the separate audit history. Saved reports retain the selected metric version and fail closed on a version mismatch.
+
 ## What was checked
 
 - **Policy enforcement.** The SQL matrix checks 1,152 combinations of grants, membership, wall modes, administrative status and detachment. Integration tests cover project restrictions, retrieval, concurrent policy updates and source history.
 - **Analytics.** Tests cover per-viewer report execution, field approval, grant expiry, redaction before grouping, idempotent work events and deterministic query validation. The optional model transport uses simulated replies. Review any real model and its network policy separately.
-- **Operations.** Tests upgrade v1 and v2 fixtures, reopen the database, verify a restored snapshot and check that revoked access stays revoked. The package runs one scenario on loopback and again over a Unix socket from a clean staged install.
+- **Operations.** Tests upgrade v1, v2 and v3 fixtures, reopen the database, verify a restored snapshot and check that revoked access stays revoked. The package runs one scenario on loopback and again over a Unix socket from a clean staged install.
 - **Dependencies.** Use a patched Go release and C toolchain. Go's database covers published Go advisories. Track the [embedded SQLite releases](https://sqlite.org/changes.html), host libc, kernel and systemd separately. Checksums detect a change relative to a trusted digest. They do not authenticate the publisher.
 
 To repeat the checks on Linux with Go 1.27.5 or a newer patched toolchain, install the pinned checker into a directory on your PATH.

@@ -77,11 +77,18 @@ jq -e '.body=="45 days"' "$tmp/response" >/dev/null
 echo '200  Reader opens a directly shared chat'
 request "$owner" PUT "resources/$chat/events/review" 200 '{"day":"2026-06-01","minutes":30}'
 request "$reader" POST analytics/query 403 '{"question":"Total minutes by matter?"}'
-request "$admin" PUT analytics/catalog/worklog 200 '{"columns":["minutes","matter","day"],"expected_version":0}'
+request "$admin" PUT analytics/catalog/worklog 200 '{"columns":["minutes","matter","day","month"],"expected_version":0}'
 for person in owner reader; do
   request "$admin" PUT "analytics/grants/worklog/$person" 200 '{"ttl_seconds":600,"version":1}'
 done
-printf '%s\n' "$reader" | ./wallcheck "${endpoint[@]}" ask 'Total minutes by matter from 2026-06-01 to 2026-06-30?' >"$tmp/response"
+verified='{"metric":"logged_minutes","group_by":"month","from":"2026-06-01","to":"2026-06-30","require_verified":true}'
+request "$reader" POST analytics/query 409 "$verified"
+request "$owner" PUT "resources/$chat/work-check" 200 '{"through":"2026-06-30","events":1,"minutes":30}'
+jq -e '.matched' "$tmp/response" >/dev/null
+request "$reader" POST analytics/query 200 "$verified"
+jq -e '.rows == [{"group":"2026-06","value":30}] and .provenance.quality=="reconciled" and .provenance.metric.id=="logged_minutes"' "$tmp/response" >/dev/null
+echo '200  The verified monthly metric requires a matching owner check'
+printf '%s\n' "$reader" | ./wallcheck "${endpoint[@]}" -verified ask 'Total minutes by matter from 2026-06-01 to 2026-06-30?' >"$tmp/response"
 jq -e '.rows == [{"group":"A","value":30}]' "$tmp/response" >/dev/null
 request "$owner" POST analytics/reports 200 "$(jq -c '{team:"deal",sql:.sql}' "$tmp/response")"
 report=$(jq -er .id "$tmp/response")
@@ -98,6 +105,7 @@ request "$reader" GET "resources/$chat" 404
 jq -e '.=={"error":"not found"}' "$tmp/response" >/dev/null
 request "$owner" GET "resources/$chat" 200
 echo '404  Denial survived restart, owner still has access'
+request "$reader" POST analytics/query 409 "$verified"
 request "$reader" GET "analytics/reports/$report" 200
 jq -e '.rows == []' "$tmp/response" >/dev/null
 request "$owner" GET "analytics/reports/$report" 200

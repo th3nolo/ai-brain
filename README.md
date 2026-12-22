@@ -6,7 +6,7 @@ A Linux service for enforcing legal matter restrictions on files, projects, conv
 
 ## One Linux package
 
-Wallcheck 0.3.0 ships the ethical wall service, governed analytics and question CLI together. Both APIs use the same account, transaction, audit log and SQLite database. The package includes a systemd unit, service account definition, installer, documentation and build metadata. Production mode uses a Unix socket. The browser simulator remains a separate learning aid.
+Wallcheck 0.4.0 ships the ethical wall service, governed analytics and question CLI together. Both APIs use the same account, transaction, audit log and SQLite database. The package includes a systemd unit, service account definition, installer, documentation and build metadata. Production mode uses a Unix socket. The browser simulator remains a separate learning aid.
 
 Build on Linux with a current patched Go toolchain, GCC, Make, Bash, binutils, GNU tar, gzip, curl and jq. From a checkout, run the following commands.
 
@@ -15,14 +15,16 @@ make package
 (cd dist && sha256sum -c *.tar.gz.sha256)
 ```
 
-The build verifies a clean staged installation by running the end-to-end scenario from the extracted package. Follow the [installation guide](deploy/README.md#installation) and [deployment checklist](SECURITY.md#before-accepting-real-records). **Existing systems must back up before upgrade. Legacy tokens expire 24 hours after migration.**
+The build verifies a clean staged installation by running the end-to-end scenario from the extracted package. Follow the [installation guide](deploy/README.md#installation) and [deployment checklist](SECURITY.md#before-accepting-real-records). **Existing systems must back up before upgrade. Tokens issued before schema v3 expire 24 hours after their first migration through v3.**
 
 ## Inspiration
 
 - Harvey’s [*Building Ethical Wall Enforcement Into Harvey*](https://www.harvey.ai/blog/building-ethical-wall-enforcement-into-harvey) by Shuaiwei Cui, Lilly Xia, and Nick Howlett (November 13, 2026) inspired the matter controls and persistent source history.
 - Cloudflare’s [*How we built Cloudflare’s data platform and an AI agent on top of it*](https://blog.cloudflare.com/our-unified-data-platform/) by Brian Brunner, Dmitry Alexeenko, and Matt Moen (May 28, 2026) inspired the governed catalog, query service and question interface.
+- Anthropic’s [self-service analytics practices](https://claude.com/es/resources/articles/how-anthropic-enables-self-service-data-analytics-with-claude) by Josh Cherry, Clement Peng, Johanne Jiao, Justin Leder and Chen Chang inspired the metric registry, paired guidance, provenance, correction feedback and evaluation suite.
+- [Dimensional modeling](https://en.wikipedia.org/wiki/Dimensional_modeling) informed the separate inventory and worklog facts, shared resource dimension and UTC calendar.
 
-Wallcheck is an independent project with no affiliation with either company.
+Wallcheck is an independent project. It has no affiliation with the companies above. No external AI subscription is required.
 
 ## The invariant
 
@@ -47,6 +49,14 @@ The [SQL views and trigger](schema.sql) make this rule explicit.
 The [analytics service](ANALYTICS.md) combines live resource metadata with imported work events. Ask “Total minutes by matter?” or use a constrained SELECT. Each query returns the validated SQL and current results. An optional local Ollama model can translate broader questions.
 
 A new dataset is closed until an administrator approves columns and issues a time-limited grant. Reports store a query definition. Each viewer gets fresh results filtered by their own access, including every wall inherited from removed sources.
+
+## When can a team trust a number?
+
+A file with two work entries is **one resource**, **two events** and the **sum of their minutes**. The [metric registry](metrics.go) defines each quantity once. The question client, named metrics, SQL and reports share those definitions. Each answer carries its units, steward, data sources, current review version and quality status.
+
+For a closed reporting period, an owner can reconcile event counts and minute totals against source records. Strict reports require fresh checks on every readable resource in scope, including resources with zero events. Late entries invalidate coverage. A viewer’s answer and quality status both follow the ethical walls.
+
+See the [reconciliation walkthrough](ANALYTICS.md#reconcile-a-closed-period) and the [fixed business evaluations](metrics_test.go). `make evals` runs 24 questions with known answers and their SQL replays. CI retains the results with the tested revision. This measures the supplied scenarios. It cannot predict accuracy for a different company’s terminology or data.
 
 ## Run the service
 
