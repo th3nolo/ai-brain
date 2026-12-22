@@ -42,6 +42,8 @@ func (p plan) definition(a access) (metricDefinition, error) {
 }
 
 type queryInput struct {
+	Proposal, Revision    string
+	ReviewVersion         int64 `json:"review_version"`
 	SQL, Question, Metric string
 	Group                 string `json:"group_by"`
 	Kind, From, To        string
@@ -85,7 +87,14 @@ func (in queryInput) resolve() (plan, string, error) {
 	return plan{}, "", invalid
 }
 
+var unverified = failure{409, "current scope lacks fresh reconciled data for this period"}
+
+func (p provenance) verified() bool { return p.Quality == "live" || p.Quality == "reconciled" }
+
 type provenance struct {
+	Domain    string           `json:"domain"`
+	Route     string           `json:"route"`
+	Guidance  *guidanceTrace   `json:"guidance,omitempty"`
 	Metric    metricDefinition `json:"metric"`
 	Steward   string           `json:"steward"`
 	Grain     string           `json:"grain"`

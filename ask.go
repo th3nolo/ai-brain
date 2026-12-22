@@ -12,7 +12,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"slices"
 	"strings"
 	"time"
 )
@@ -97,6 +96,17 @@ func (a analyst) send(path string, body any, out any) error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
+		// Render only known local messages. Never echo an arbitrary response body.
+		if path != "/api/chat" {
+			var problem struct{ Error string }
+			if json.NewDecoder(io.LimitReader(resp.Body, 1024)).Decode(&problem) == nil {
+				for _, known := range []failure{uncovered, clarify, unsupportedQuestion, unverified, needsReview, tooManyFacts} {
+					if resp.StatusCode == known.status && problem.Error == known.message {
+						return known
+					}
+				}
+			}
+		}
 		return fmt.Errorf("%s returned HTTP %d", path, resp.StatusCode)
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, (128<<10)+1))
@@ -121,36 +131,20 @@ func (a analyst) answer(question string) (queryResult, error) {
 	if parseErr == clarify {
 		return answer, clarify
 	}
-	if a.model != "" && parseErr != nil {
-		var catalog []struct {
-			dataset
-			access
-		}
-		if err := a.send("/catalog", nil, &catalog); err != nil {
+	if a.model != "" && parseErr == unsupportedQuestion {
+		var b bundle
+		if err := a.send("/context", body, &b); err != nil {
 			return answer, err
 		}
-		var available []dataset
-		for _, item := range catalog {
-			if item.Expires == 0 || len(item.Approved) == 0 {
-				continue
+		if b.Exact == "" {
+			sql, err := a.propose(question, b)
+			if err != nil {
+				return answer, err
 			}
-			d := item.dataset
-			d.Columns = nil
-			for _, field := range item.Columns {
-				if slices.Contains(item.Approved, field.Name) {
-					d.Columns = append(d.Columns, field)
-				}
-			}
-			available = append(available, d)
+			body["proposal"] = sql
+			body["revision"] = b.Revision
+			body["review_version"] = b.ReviewVersion
 		}
-		if len(available) == 0 {
-			return answer, forbidden
-		}
-		sql, err := a.propose(question, available)
-		if err != nil {
-			return answer, err
-		}
-		body = map[string]any{"sql": sql}
 	}
 	if a.verified {
 		body["require_verified"] = true
@@ -165,25 +159,36 @@ var runbook string
 //go:embed guidance/knowledge.md
 var knowledge string
 
-const instructions = `Return JSON containing one "sql" string. Return an empty string if the request
-cannot be answered exactly. Use only the supplied datasets and reviewed fields.
-Grammar: SELECT [dimension, ]COUNT(*) or SUM(minutes) FROM dataset
-[WHERE kind = 'file' or 'chat' or 'project'] [GROUP BY dimension] [LIMIT 1..100].
-Optional date range for worklog only: WHERE day BETWEEN 'YYYY-MM-DD' AND 'YYYY-MM-DD'
-(use AND instead of WHERE after the kind predicate). Both endpoints are inclusive.
-Use exactly one metric. SUM(minutes) needs worklog.minutes. Grouping requires
-the same dimension in SELECT. Never group by minutes. Groups sort by metric
-descending. Email is always masked. No joins, aliases, semicolons or other syntax.
-Example: SELECT matter, SUM(minutes) FROM worklog GROUP BY matter LIMIT 5.
-Catalog: `
+const instructions = `Return one JSON object with one "sql" string. Return an empty string if the
+request cannot be answered exactly. Only use the measure, dataset and dimensions
+supplied below. Use SELECT [dimension, ]measure FROM dataset. If grouping, append
+GROUP BY the same dimension. Optional filters before grouping may use kind
+(file, chat or project) and inclusive UTC day BETWEEN 'YYYY-MM-DD' AND 'YYYY-MM-DD'
+where approved. Optionally append LIMIT 1..100. Never return personal identifiers.
+Groups rank by descending measure. No aliases or joins. Context follows.
+`
 
-// One repair attempt for invalid output. A refusal or authority error is final.
-func (a analyst) propose(question string, available []dataset) (string, error) {
-	metadata, err := json.Marshal(available)
+func plannerPrompt(b bundle) (string, error) {
+	m, ok := metricByID(b.Metric)
+	if !ok {
+		return "", invalid
+	}
+	data, err := json.Marshal(b)
 	if err != nil {
 		return "", err
 	}
-	prompt := runbook + "\n" + knowledge + "\n" + instructions + string(metadata)
+	return runbook + "\n" + instructions + "Measure: " + m.syntax + "\n" + string(data), nil
+}
+
+// One repair attempt for invalid output. A refusal or authority error is final.
+func (a analyst) propose(question string, b bundle) (string, error) {
+	prompt, err := plannerPrompt(b)
+	if err != nil {
+		return "", err
+	}
+	if len(prompt) > maxContextBytes {
+		return "", invalid
+	}
 	for range 2 {
 		var reply struct {
 			Message struct{ Content string }
@@ -206,7 +211,7 @@ func (a analyst) propose(question string, available []dataset) (string, error) {
 			if *candidate.SQL == "" {
 				return "", errors.New("question outside catalog capabilities")
 			}
-			if plan, err := parseSQL(*candidate.SQL); err == nil {
+			if plan, err := parseSQL(*candidate.SQL); err == nil && b.allows(plan) {
 				return plan.String(), nil
 			}
 		}

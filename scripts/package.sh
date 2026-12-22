@@ -11,9 +11,9 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 root=$work/$name
 mkdir -p "$root/deploy" "$root/guidance"
-install -m 0644 guidance/{knowledge,runbook}.md "$root/guidance"
+install -m 0644 guidance/{knowledge,runbook}.md guidance/domains.json "$root/guidance"
 install -m 0755 wallcheck deploy/install.sh "$root"
-install -m 0644 README.md SECURITY.md ANALYTICS.md API.md "$root"
+install -m 0644 README.md SECURITY.md ANALYTICS.md CONTEXT.md API.md "$root"
 install -m 0644 deploy/{README.md,wallcheck.service,wallcheck.conf} "$root/deploy"
 install -m 0644 "$(go env GOROOT)/LICENSE" "$root/LICENSE.go"
 install -m 0644 "$(go list -m -f '{{.Dir}}' github.com/mattn/go-sqlite3)/LICENSE" "$root/LICENSE.sqlite3"

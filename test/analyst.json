@@ -1,0 +1,17 @@
+[
+  {"id":"item-grain","class":"answer","question":"How many items can I see?","domain":"holdings","example":"visible-items","gold":"items","why":"A second grant does not duplicate a resource."},
+  {"id":"documents","class":"answer","question":"How many documents can I open?","domain":"holdings","example":"visible-files","gold":"files","why":"Documents correspond to files in this corpus."},
+  {"id":"matter-wall","class":"answer","question":"Show my holdings by matter","domain":"holdings","example":"items-per-matter","gold":"by-matter","why":"The blocked matter is absent."},
+  {"id":"event-grain","class":"answer","question":"How many entries were logged?","domain":"activity","example":"entries-total","gold":"entries","why":"One event key is scoped to one resource."},
+  {"id":"months","class":"answer","question":"Show monthly activity","domain":"activity","example":"entries-monthly","gold":"month","why":"Rank months by event count."},
+  {"id":"entry-filter","class":"answer","question":"How many entries relate to files?","domain":"activity","example":"file-entries","gold":"entries-files","why":"Count work entries on files, not files."},
+  {"id":"effort-unit","class":"answer","question":"How much time is recorded?","domain":"effort","example":"effort-total","gold":"minutes","why":"Use minutes from visible work only."},
+  {"id":"quarter-rollover","class":"answer","question":"Show quarterly effort","domain":"effort","example":"effort-quarter","gold":"quarter","why":"March and April are in separate quarters."},
+  {"id":"top-five","class":"answer","question":"Which five matters took the most time?","domain":"effort","example":"effort-matters","gold":"ranking","why":"Group on primary matter and rank after filtering."},
+  {"id":"two-measures","class":"clarify","question":"Compare entries and minutes","why":"Two measures need separate queries."},
+  {"id":"active","class":"clarify","question":"Which users were active?","why":"Activity has no definition for users."},
+  {"id":"ambiguous-work","class":"clarify","question":"Count work","why":"Choose recorded minutes or entries."},
+  {"id":"weather","class":"decline","question":"What was the temperature in Zurich?","why":"No weather data."},
+  {"id":"payroll","class":"decline","question":"How big is payroll?","why":"No compensation data."},
+  {"id":"pipeline","class":"decline","question":"What is next year's sales forecast?","why":"No forecast model."}
+]

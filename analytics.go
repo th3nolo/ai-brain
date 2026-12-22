@@ -66,6 +66,7 @@ func parseSQL(s string) (plan, error) {
 }
 
 var ambiguousQuestion = regexp.MustCompile(`\b(active|billable|billing|fees|revenue|utilization|productivity|hours|clients|growth|profit)\b|^(count|total|how many) work\??$`)
+var unsupportedQuestion = failure{422, "unsupported question, try total minutes by matter"}
 var clarify = failure{422, "clarify the measure and period: choose visible resources, work events or logged minutes, optionally with a UTC date range"}
 
 func parseQuestion(question string) (plan, error) {
@@ -77,7 +78,7 @@ func parseQuestion(question string) (plan, error) {
 	}
 	m := questionSyntax.FindStringSubmatch(normalize(question))
 	if m == nil {
-		return plan{}, failure{422, "unsupported question, try total minutes by matter"}
+		return plan{}, unsupportedQuestion
 	}
 	p := plan{dataset: "inventory", metric: "count(*)", group: strings.ReplaceAll(m[2], " ", "_"), limit: 100}
 	switch m[1] {
@@ -153,16 +154,26 @@ func authorizePlan(r *request, p plan, raw bool) (authorization, error) {
 	if err != nil {
 		return authorization{}, err
 	}
-	if p.from != "" && !slices.Contains(a.Approved, "day") ||
-		p.kind != "" && !slices.Contains(a.Approved, "kind") ||
-		p.group != "" && (p.group == "minutes" || !slices.Contains(a.Approved, p.group)) ||
-		raw && (!a.PII || p.group != "owner_email") {
+	if !p.permitted(a, raw) {
 		return authorization{}, forbidden
 	}
 	return authorization{a, d, m}, nil
 }
 
+func (p plan) permitted(a access, raw bool) bool {
+	return (p.from == "" || slices.Contains(a.Approved, "day")) &&
+		(p.kind == "" || slices.Contains(a.Approved, "kind")) &&
+		(p.group == "" || p.group != "minutes" && slices.Contains(a.Approved, p.group)) &&
+		(!raw || a.PII && p.group == "owner_email")
+}
+
+const maxInputRows = 50000
+
+var tooManyFacts = failure{422, "too many input records, narrow the period or kind"}
+
 type execution struct {
+	preview       bool
+	guidance      *guidanceTrace
 	origin        string
 	raw, strict   bool
 	pinnedVersion int
@@ -181,7 +192,18 @@ func runPlan(r *request, p plan, opts execution) (any, error) {
 	var key [16]byte
 	rand.Read(key[:])
 	result.QueryID = hex.EncodeToString(key[:])
-	result.Provenance = provenance{Metric: m, Steward: a.Steward, Grain: d.Description, Lineage: d.Lineage, Source: "semantic"}
+	route := opts.origin
+	if strings.HasPrefix(route, "report/") {
+		route = "report"
+	}
+	domainID := ""
+	for _, d := range domains {
+		if d.Metric == m.ID {
+			domainID = d.ID
+			break
+		}
+	}
+	result.Provenance = provenance{Domain: domainID, Route: route, Guidance: opts.guidance, Metric: m, Steward: a.Steward, Grain: d.Description, Lineage: d.Lineage, Source: "semantic"}
 	group := "''"
 	if p.group != "" {
 		c, ok := d.field(p.group)
@@ -198,7 +220,7 @@ func runPlan(r *request, p plan, opts execution) (any, error) {
 	if p.dataset == "worklog" {
 		fact = "fact_worklog"
 	}
-	stmt := "SELECT " + group + "," + m.expr + " FROM readable a JOIN " + fact + " e ON e.resource=a.resource JOIN dim_resource r ON r.resource=e.resource"
+	stmt := " FROM readable a JOIN " + fact + " e ON e.resource=a.resource JOIN dim_resource r ON r.resource=e.resource"
 	if p.dataset == "worklog" {
 		stmt += " JOIN dim_calendar d ON d.day=e.day"
 	}
@@ -216,6 +238,29 @@ func runPlan(r *request, p plan, opts execution) (any, error) {
 		stmt += " AND e.day BETWEEN ? AND ?"
 		args = append(args, p.from, p.to)
 	}
+	// Bound authorized input cardinality before aggregation. Both paths use
+	// the same filtered relation in the same snapshot. No row counts are exposed.
+	var over bool
+	if err = r.tx.QueryRowContext(r.Context(), "SELECT EXISTS(SELECT 1"+stmt+" LIMIT 1 OFFSET ?)", append(args, maxInputRows)...).Scan(&over); err != nil {
+		return nil, err
+	}
+	if over {
+		return nil, tooManyFacts
+	}
+	if opts.preview {
+		if err = p.quality(r, &result.Provenance, time.Now().Unix()); err != nil {
+			return nil, err
+		}
+		if a.Expires <= time.Now().Unix() {
+			return nil, forbidden
+		}
+		if opts.strict && !result.Provenance.verified() {
+			return nil, unverified
+		}
+		out := map[string]any{"sql": result.SQL, "max_input_rows": maxInputRows, "version": a.Version, "provenance": result.Provenance, "redacted": result.Redacted}
+		return out, audit(r.tx, r.user, "analytics.preview", p.dataset, map[string]any{"domain": domainID, "route": route, "metric": m.ID})
+	}
+	stmt = "SELECT " + group + "," + m.expr + stmt
 	if p.group != "" {
 		stmt += " GROUP BY 1 ORDER BY 2 DESC,1"
 	}
@@ -243,30 +288,43 @@ func runPlan(r *request, p plan, opts execution) (any, error) {
 	if err = p.quality(r, &result.Provenance, time.Now().Unix()); err != nil {
 		return nil, err
 	}
-	if opts.strict && result.Provenance.Quality != "live" && result.Provenance.Quality != "reconciled" {
-		return nil, failure{409, "current scope lacks fresh reconciled data for this period"}
+	if opts.strict && !result.Provenance.verified() {
+		return nil, unverified
 	}
 	result.AsOf = time.Now().Unix()
 	if a.Expires <= result.AsOf {
 		return nil, forbidden
 	}
 	err = audit(r.tx, r.user, "analytics.query", p.dataset, map[string]any{
+		"route": route, "domain": domainID, "guidance": opts.guidance,
 		"query_id": result.QueryID, "metric": m.ID, "metric_version": m.Version, "quality": result.Provenance.Quality, "require_verified": opts.strict,
 		"sql": result.SQL, "version": a.Version, "raw_pii": opts.raw, "origin": opts.origin,
 	})
 	return result, err
 }
 
-func queryAnalytics(r *request) (any, error) {
+func queryAnalytics(r *request) (any, error) { return analyze(r, false) }
+func previewPlan(r *request) (any, error)    { return analyze(r, true) }
+
+func analyze(r *request, preview bool) (any, error) {
 	var input queryInput
 	if r.decode(&input) != nil {
 		return nil, invalid
 	}
 	p, origin, err := input.resolve()
+	opts := execution{origin: origin, raw: input.IncludePII, strict: input.RequireVerified, preview: preview}
+	if err == unsupportedQuestion {
+		p, opts.guidance, err = resolveGuidance(r, input)
+		if err == nil {
+			opts.origin = opts.guidance.Method
+		}
+	} else if input.Proposal != "" || input.Revision != "" || input.ReviewVersion != 0 {
+		return nil, invalid
+	}
 	if err != nil {
 		return nil, err
 	}
-	return runPlan(r, p, execution{origin: origin, raw: input.IncludePII, strict: input.RequireVerified})
+	return runPlan(r, p, opts)
 }
 
 func saveReport(r *request) (any, error) {

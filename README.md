@@ -2,11 +2,11 @@
 
 A Linux service for enforcing legal matter restrictions on files, projects, conversations, retrieval, and shared analytics. It runs as a single Go binary with an embedded SQLite schema. The server starts empty and uses its own identities, grants, and policy records.
 
-[Install the Linux package](#one-linux-package) · [Security review](SECURITY.md) · [Run the service](#run-the-service) · [HTTP API](API.md) · [Analytics and questions](ANALYTICS.md) · [Linux operations](deploy/README.md) · [Optional browser simulator](https://th3nolo.github.io/ethical-walls-poc/)
+[Install the Linux package](#one-linux-package) · [Security review](SECURITY.md) · [Run the service](#run-the-service) · [HTTP API](API.md) · [Analytics and questions](ANALYTICS.md) · [Analyst guidance](CONTEXT.md) · [Linux operations](deploy/README.md) · [Optional browser simulator](https://th3nolo.github.io/ethical-walls-poc/)
 
 ## One Linux package
 
-Wallcheck 0.4.0 ships the ethical wall service, governed analytics and question CLI together. Both APIs use the same account, transaction, audit log and SQLite database. The package includes a systemd unit, service account definition, installer, documentation and build metadata. Production mode uses a Unix socket. The browser simulator remains a separate learning aid.
+Wallcheck 0.5.0 ships the ethical wall service, governed analytics and question CLI together. Both APIs use the same account, transaction, audit log and SQLite database. The package includes a systemd unit, service account definition, installer, documentation and build metadata. Production mode uses a Unix socket. The browser simulator remains a separate learning aid.
 
 Build on Linux with a current patched Go toolchain, GCC, Make, Bash, binutils, GNU tar, gzip, curl and jq. From a checkout, run the following commands.
 
@@ -23,6 +23,9 @@ The build verifies a clean staged installation by running the end-to-end scenari
 - Cloudflare’s [*How we built Cloudflare’s data platform and an AI agent on top of it*](https://blog.cloudflare.com/our-unified-data-platform/) by Brian Brunner, Dmitry Alexeenko, and Matt Moen (May 28, 2026) inspired the governed catalog, query service and question interface.
 - Anthropic’s [self-service analytics practices](https://claude.com/es/resources/articles/how-anthropic-enables-self-service-data-analytics-with-claude) by Josh Cherry, Clement Peng, Johanne Jiao, Justin Leder and Chen Chang inspired the metric registry, paired guidance, provenance, correction feedback and evaluation suite.
 - [Dimensional modeling](https://en.wikipedia.org/wiki/Dimensional_modeling) informed the separate inventory and worklog facts, shared resource dimension and UTC calendar.
+- Navo Das at incident.io described [building an agentic data analyst](https://incident.io/blog/agentic-data-analyst-pt-i) and [evaluating agentic data systems](https://incident.io/blog/evals-for-agentic-data-systems). Those articles informed the query preview, domain routing, audit trace and three kinds of evaluation.
+- The nao [analytics evaluation guide](https://getnao.io/blog/analytics-agent-benchmark-context-stack/) and [context benchmark](https://getnao.io/blog/context-impact-analytics-agent/) inspired independent SQL comparisons, compact context and actionable result differences.
+- Pavlina Mitsou and Jonathan Warburton’s [Spotify Engineering article about domain expertise](https://engineering.atspotify.com/2026/6/encoding-your-domain-expert-the-context-layer-behind-spotifys-data-assistant) inspired stewardship of example pairs, scoped schema descriptions and health signals.
 
 Wallcheck is an independent project. It has no affiliation with the companies above. No external AI subscription is required.
 
@@ -57,6 +60,12 @@ A file with two work entries is **one resource**, **two events** and the **sum o
 For a closed reporting period, an owner can reconcile event counts and minute totals against source records. Strict reports require fresh checks on every readable resource in scope, including resources with zero events. Late entries invalidate coverage. A viewer’s answer and quality status both follow the ethical walls.
 
 See the [reconciliation walkthrough](ANALYTICS.md#reconcile-a-closed-period) and the [fixed business evaluations](metrics_test.go). `make evals` runs 24 questions with known answers and their SQL replays. CI retains the results with the tested revision. This measures the supplied scenarios. It cannot predict accuracy for a different company’s terminology or data.
+
+## Who approves an analyst’s examples?
+
+The [guidance workflow](CONTEXT.md) separates counting resources, counting work entries and summing minutes. A dataset steward inspects the actual schema and example queries before enabling a domain. Exact matches run without a model. The optional planner sees one approved domain at a time. A query preview rechecks access and the 50,000-fact input budget without releasing results.
+
+Guidance starts disabled on upgrade. The built-in grammar, metric API and existing reports remain available under their existing grants and the new input limit. The [analyst scorecard](CONTEXT.md#reading-the-scorecard) adds 15 cases with three trials each. CI compares results with separate SQL and tests when to ask for clarification or decline.
 
 ## Run the service
 

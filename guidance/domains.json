@@ -1,0 +1,38 @@
+[
+  {
+    "id": "holdings",
+    "metric": "resource_count",
+    "triggers": ["resource", "resources", "file", "files", "chats", "projects", "documents", "holdings"],
+    "use": "Count visible items today. Every item contributes once even with multiple grants.",
+    "avoid": "Past snapshots, work activity and time. A project is an item. Its members have separate grants.",
+    "examples": [
+      {"id":"visible-items","question":"How many items can I see?","sql":"SELECT COUNT(*) FROM inventory"},
+      {"id":"visible-files","question":"How many documents can I open?","sql":"SELECT COUNT(*) FROM inventory WHERE kind = 'file'"},
+      {"id":"items-per-matter","question":"Show my holdings by matter","sql":"SELECT matter, COUNT(*) FROM inventory GROUP BY matter"}
+    ]
+  },
+  {
+    "id": "activity",
+    "metric": "event_count",
+    "triggers": ["events", "entries", "activity", "timesheets"],
+    "use": "Count distinct submitted work entries, including separate entries with the same date.",
+    "avoid": "Do not infer unique staff, volume of documents or elapsed effort. Retries count once.",
+    "examples": [
+      {"id":"entries-total","question":"How many entries were logged?","sql":"SELECT COUNT(*) FROM worklog"},
+      {"id":"entries-monthly","question":"Show monthly activity","sql":"SELECT month, COUNT(*) FROM worklog GROUP BY month"},
+      {"id":"file-entries","question":"How many entries relate to files?","sql":"SELECT COUNT(*) FROM worklog WHERE kind = 'file'"}
+    ]
+  },
+  {
+    "id": "effort",
+    "metric": "logged_minutes",
+    "triggers": ["effort", "minutes", "duration", "time"],
+    "use": "Sum recorded duration. Concurrent entries are additive. Calendar periods use UTC.",
+    "avoid": "Logged duration does not establish a billed amount, utilization or wall-clock elapsed time.",
+    "examples": [
+      {"id":"effort-total","question":"How much time is recorded?","sql":"SELECT SUM(minutes) FROM worklog"},
+      {"id":"effort-quarter","question":"Show quarterly effort","sql":"SELECT quarter, SUM(minutes) FROM worklog GROUP BY quarter"},
+      {"id":"effort-matters","question":"Which five matters took the most time?","sql":"SELECT matter, SUM(minutes) FROM worklog GROUP BY matter LIMIT 5"}
+    ]
+  }
+]
