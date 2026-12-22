@@ -146,6 +146,14 @@ func routeDomain(q string) (domain, string, error) {
 		}
 	}
 	if selected.ID == "" {
+		if p, ok := semanticIntent(q); ok {
+			for _, d := range domains {
+				m, _ := metricByID(d.Metric)
+				if m.Dataset == p.dataset && m.syntax == p.metric {
+					return d, "", nil
+				}
+			}
+		}
 		return domain{}, "", uncovered
 	}
 	return selected, "", nil
@@ -394,6 +402,8 @@ func listDomains(r *request) (any, error) {
 type guidanceTrace struct {
 	Generation    string `json:"generation,omitempty"`
 	fingerprint   []byte
+	semantic      []byte
+	Learning      string `json:"learning,omitempty"`
 	Method        string `json:"method"`
 	Revision      string `json:"revision"`
 	ReviewVersion int64  `json:"review_version"`
@@ -438,7 +448,8 @@ func resolveGuidance(r *request, in queryInput) (plan, *guidanceTrace, error) {
 		if in.Proposal != "" || in.Revision != "" || in.ReviewVersion != 0 {
 			return plan{}, nil, failure{409, "question already remembered, retry without a proposal"}
 		}
-		trace.Method = "memory"
+		trace.Method = b.remembered.route
+		trace.Learning = b.remembered.learning
 		trace.Generation = b.remembered.generation
 		return b.remembered.plan, trace, nil
 	}
@@ -456,6 +467,7 @@ func resolveGuidance(r *request, in queryInput) (plan, *guidanceTrace, error) {
 		return plan{}, nil, forbidden
 	}
 	trace.fingerprint = b.remembered.fingerprint
+	trace.semantic = b.remembered.semantic
 	trace.Method = "proposal"
 	return p, trace, nil
 }

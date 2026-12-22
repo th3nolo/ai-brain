@@ -2,7 +2,7 @@
 
 A team can share a report without sharing the underlying documents. Wallcheck stores the query definition and reruns it as each viewer. The same report can correctly show different totals to two colleagues.
 
-This is a single-host adaptation of [Cloudflare’s Town Lake and Skipper architecture](https://blog.cloudflare.com/our-unified-data-platform/). It uses two curated SQL datasets and the existing [resource authorization views](schema.sql). The [version 2 migration](analytics.sql) adds review records, expiring grants, work events, and report definitions. It leaves all analytics access closed at first. [Schema v3](security.sql) enforces credential lifetimes and removes incoming grants on disable. [Schema v4](dimensions.sql) adds facts, calendar dimensions, checks, feedback and report versioning. [Schema v5](context.sql) adds steward approval of example queries. [Schema v6](memory.sql) adds private question memory. Both APIs and the question client ship in the [same package](README.md#one-linux-package).
+This is a single-host adaptation of [Cloudflare’s Town Lake and Skipper architecture](https://blog.cloudflare.com/our-unified-data-platform/). It uses two curated SQL datasets and the existing [resource authorization views](schema.sql). The [version 2 migration](analytics.sql) adds review records, expiring grants, work events, and report definitions. It leaves all analytics access closed at first. [Schema v3](security.sql) enforces credential lifetimes and removes incoming grants on disable. [Schema v4](dimensions.sql) adds facts, calendar dimensions, checks, feedback and report versioning. [Schema v5](context.sql) adds steward approval of example queries. [Schema v6](memory.sql) adds private question memory. [Schema v7](semantic.sql) supports paraphrases and steward decisions. Both APIs and the question client ship in the [same package](README.md#one-linux-package).
 
 ## Run it
 
@@ -88,11 +88,38 @@ Only a currently cleared resource owner can reconcile it. The through date must 
 
 Exploratory queries return quality alongside rows. Set `require_verified:true` on a query or saved report to return 409 without results unless the status is live or reconciled. A strict worklog report needs a bounded period. Set the flag again when creating the report, since the SQL string contains no quality controls. A saved report pins its metric version and recalculates quality for each viewer. A version conflict requires an owner to review and recreate the report.
 
+## Semantic memory and organization sharing
+
+Wallcheck uses a local English grammar for resource counts, work entry counts and logged minutes. For example, “How many files are available?” and “Show the number of documents” have the same intent. “Show yearly effort” and “Give me logged minutes per year” also match. The metric, resource kind, grouping, dates and limit must agree. An unknown qualifier like “except archived files” prevents semantic reuse. The optional planner can still receive unfamiliar questions, so check its proposed SQL.
+
+The grammar supplies a lookup key. A previous plan must match the entire interpretation before another phrasing can reuse it. A mistaken plan can still match the original wording. Correct it using the feedback endpoint below. Pre-v7 personal entries still support exact lookup and can be nominated using their original wording. Their fingerprints alone cannot teach paraphrases.
+
+Built-in questions and approved examples take priority. Next come exact personal memory (`memory`), personal paraphrases (`semantic`) and approved organization plans (`shared`). All three skip model generation. A shared answer includes `provenance.guidance.learning`, the decision ID. Results are computed for the current reader. Organization scope means one Wallcheck database, with each reader still subject to their own permissions.
+
+### Share a corrected interpretation
+
+Start with a personal plan that counts files, learned through a successful proposal or correction. Nominate it explicitly. Only the controlled SQL interpretation enters the review list. The audit records the actor and decision. The SQL may contain date ranges, so check them before submitting.
+
+```sh
+candidate=$(api "$reader" POST analytics/learnings '{"question":"How many files are available?"}')
+id=$(printf '%s\n' "$candidate" | jq -er .id)
+api "$admin" GET analytics/domains/holdings/learnings
+```
+
+The current dataset steward must review the measure, filters, grouping and limit. For this example, check for a resource count filtered to files. After review, approve the immutable candidate ID or use `reject` to discard it.
+
+```sh
+api "$admin" PUT "analytics/domains/holdings/learnings/$id" '{"decision":"approve"}'
+api "$another_reader" POST analytics/query '{"question":"Show the number of documents"}'
+```
+
+To stop reuse, submit `{"decision":"withdraw"}` to the same PUT route. Rejected and withdrawn IDs cannot be approved again. Each domain supports 256 pending and approved entries combined. Review expiry blocks access, and updating the domain review removes its candidates and approvals. A shared plan has its own lifecycle. Forgetting a personal mapping leaves the steward's decision intact. Readers can flag shared answers with categorical feedback. Only the steward can withdraw a shared plan.
+
 ## Personal query memory
 
 A successful planner proposal teaches Wallcheck how to answer the same question for that account. Repeat the question with the CLI or send just the question to the query endpoint. The context endpoint signals a hit with `"memory":true`. The CLI skips Ollama and the answer shows `provenance.route` as `memory`. Each execution gets a fresh query ID and recomputes results under current grants, walls and quality settings. Send `require_verified` on each strict request.
 
-Only case, whitespace and trailing question marks, periods and exclamation marks are normalized. Built-in questions and reviewed examples take priority. Previews, denied requests, reports and direct SQL never teach a mapping. Old audit entries lack question keys and cannot be imported. A successful plan can still misunderstand the question. Check the returned SQL, especially for relative dates because literal date ranges stay fixed.
+For exact matches, only case, whitespace and trailing question marks, periods and exclamation marks are normalized. Built-in questions and reviewed examples take priority. Previews, denied requests, reports and direct SQL never teach a mapping. Old audit entries lack question keys and cannot be imported. A successful plan can still misunderstand the question. Check the returned SQL, especially for relative dates because literal date ranges stay fixed.
 
 For example, if a planner counted all resources for a question about files, use the original or repeated answer's query ID to replace that interpretation.
 
