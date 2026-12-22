@@ -49,6 +49,9 @@ var feedbackSchema string
 //go:embed collective.sql
 var collectiveSchema string
 
+//go:embed impact.sql
+var impactSchema string
+
 func init() {
 	sql.Register("wallcheck", &sqlite3.SQLiteDriver{ConnectHook: func(conn *sqlite3.SQLiteConn) error {
 		_, err := conn.Exec("PRAGMA trusted_schema=OFF; PRAGMA temp_store=MEMORY", nil)
@@ -121,7 +124,7 @@ func openDB(path string) (*sql.DB, error) {
 // Append in user_version order. Each script sets its own version.
 var migrations = [...]string{
 	schema, analyticsSchema, securitySchema, dimensionsSchema, contextSchema,
-	memorySchema, semanticSchema, feedbackSchema, collectiveSchema,
+	memorySchema, semanticSchema, feedbackSchema, collectiveSchema, impactSchema,
 }
 
 func migrate(db *sql.DB) error {

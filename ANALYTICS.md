@@ -2,7 +2,7 @@
 
 A team can share a report without sharing the underlying documents. Wallcheck stores the query definition and reruns it as each viewer. The same report can correctly show different totals to two colleagues.
 
-This is a single-host adaptation of [Cloudflare’s Town Lake and Skipper architecture](https://blog.cloudflare.com/our-unified-data-platform/). It uses two curated SQL datasets and the existing [resource authorization views](schema.sql). The [version 2 migration](analytics.sql) adds review records, expiring grants, work events, and report definitions. It leaves all analytics access closed at first. [Schema v3](security.sql) enforces credential lifetimes and removes incoming grants on disable. [Schema v4](dimensions.sql) adds facts, calendar dimensions, checks, feedback and report versioning. [Schema v5](context.sql) adds steward approval of example queries. [Schema v6](memory.sql) adds private question memory. [Schema v7](semantic.sql) supports paraphrases and steward decisions. [Schema v8](feedback.sql) isolates feedback on confirmed matches. [Schema v9](collective.sql) records opt-in contributions. Both APIs and the question client ship in the [same package](README.md#one-linux-package).
+This is a single-host adaptation of [Cloudflare’s Town Lake and Skipper architecture](https://blog.cloudflare.com/our-unified-data-platform/). It uses two curated SQL datasets and the existing [resource authorization views](schema.sql). The [version 2 migration](analytics.sql) adds review records, expiring grants, work events, and report definitions. It leaves all analytics access closed at first. [Schema v3](security.sql) enforces credential lifetimes and removes incoming grants on disable. [Schema v4](dimensions.sql) adds facts, calendar dimensions, checks, feedback and report versioning. [Schema v5](context.sql) adds steward approval of example queries. [Schema v6](memory.sql) adds private question memory. [Schema v7](semantic.sql) supports paraphrases and steward decisions. [Schema v8](feedback.sql) isolates feedback on confirmed matches. [Schema v9](collective.sql) records opt-in contributions. [Schema v10](impact.sql) records paired plan assessments. Both APIs and the question client ship in the [same package](README.md#one-linux-package).
 
 ## Run it
 
@@ -175,6 +175,50 @@ api "$admin" GET analytics/domains/holdings/learnings |
 The steward sees `previous_sql`, `sql`, `reason` and the proposal ID. The list omits contributor identities, prompts, result rows and exact counts. Existing administrator audit permissions still apply. The threshold limits disclosure but cannot guarantee anonymity in small teams. The queue favors the most common changes and shows at most one proposal per replacement, within the existing 256-item limit.
 
 Use the same decision endpoint shown above. The server recomputes eligibility at decision time. A proposal that lost support returns 404. A dismissed, superseded, expired or evicted correction stops counting. Rejection or withdrawal retires the same change for this review. Approval makes the corrected plan available for matching. It leaves the original calculation intact and grants no data access. Approved plans follow the normal steward withdrawal and domain review lifecycle.
+
+### Measuring collective learning accuracy
+
+Use this when an answer's `provenance.guidance.learning` starts with `collective-`. The original reader can voluntarily assess the calculation within 28 days of execution. Check the SQL against the question, including filters, grouping, dates and limits. If it is right, confirm it.
+
+```sh
+qid=$(printf '%s\n' "$answer" | jq -er .query_id)
+api "$reader" PUT "analytics/evaluations/$qid" '{"correct":true}'
+```
+
+If the calculation is wrong, send the expected SQL **instead**. For example, a reader who wanted the count of all accessible resources could submit the following.
+
+```sh
+api "$reader" PUT "analytics/evaluations/$qid" \
+  '{"expected_sql":"SELECT COUNT(*) FROM inventory"}'
+```
+
+Wallcheck parses the reference using the active domain and approved fields. It never runs the reference or stores its text. It records which canonical plan matches the reference, either the approved plan, the previous plan that prompted the correction, or neither. A simple negative vote cannot distinguish the last two cases. Equivalent verdicts are idempotent and a conflicting verdict returns 409. Evaluations and personal corrections are separate. Submit [feedback](#personal-query-memory) to change your own mapping.
+
+The reader needs a current grant. Only successful executions of the approved SQL qualify, including unchanged replays. A private edit that diverges from the approved SQL cannot affect that learning's score. Previews, model similarity scores, ordinary feedback, manual nominations and unrated queries do not count. Withdrawal or a new domain review removes the evaluations with the approval. The audit event retains the actor and learning ID without the verdict.
+
+#### Steward review
+
+The active dataset steward can inspect the report and look up the corresponding approved SQL by ID.
+
+```sh
+api "$admin" GET analytics/domains/holdings/impact | jq .
+api "$admin" GET analytics/domains/holdings/learnings | jq .
+```
+
+Each window counts the latest evaluated query per enabled reader with a current grant, using the execution date. Windows with fewer than three distinct readers omit the scores. The report contains no names, question text, result values, exact sample sizes or individual verdicts. This reduces disclosure but cannot guarantee anonymity in small groups.
+
+* `recent_14d` and `prior_14d` cover two consecutive 14-day periods. `approved_pct` and `previous_pct` measure exact agreement against the same reader references. A reference matching neither counts as a miss for both. `lift_pp` is the approved percentage minus the previous percentage.
+* `change_pp` measures the change in approved accuracy between windows. With both windows available, a drop of at least 20 percentage points sets `regression` to true. Thresholds use unrounded scores.
+* These are opt-in judgments about the intended calculation. They cannot establish source-data correctness, the answer an alternative router would have chosen, or causal improvement. Volunteer bias and changes in the reader mix can affect the trend.
+
+| Recommendation | Rule, in priority order |
+| --- | --- |
+| `collect_more` | The recent window lacks three eligible readers. |
+| `withdraw` | At least three recent readers reported misses. In addition, the approved plan scored at most 50% or lost to the previous plan. |
+| `review` | A regression, nonpositive lift or accuracy at or below 50% warrants investigation. |
+| `keep` | Recent approved accuracy exceeds 50% with positive lift and no detected regression. |
+
+Recommendations are advisory. Reproduce suspected errors with authorized examples, check data quality and review the business definition before using the existing steward withdrawal endpoint. The report never changes a reader's access or publishes a replacement.
 
 ## Personal query memory
 

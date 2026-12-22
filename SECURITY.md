@@ -6,6 +6,8 @@ Use the package for staging on a dedicated Linux host. Production approval depen
 
 One tenant owns one OS identity and one private database. The service trusts its host, operator, clock, policy authority and declared sources. A process running as the service UID can manage identities and read the database. A process with only socket access still needs its own bearer token.
 
+Reader assessments are voluntary. [Learning impact reports](ANALYTICS.md#measuring-collective-learning-accuracy) require the active dataset steward and omit windows with fewer than three eligible readers. The database links verdicts to audit events, so operators with direct database access can associate them with accounts. Protect snapshots accordingly. No report can withdraw guidance.
+
 ## Findings and controls
 
 | Area | Current control | Verification |
