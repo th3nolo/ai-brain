@@ -73,9 +73,9 @@ func authorizedChoices(r *request, q string) (choices, error) {
 		out.Direct = true
 		return out, nil
 	}
-	var key []byte
-	if err := r.tx.QueryRowContext(r.Context(), "SELECT secret FROM memory_key WHERE id=1").Scan(&key); err != nil {
-		return out, err
+	key, keyErr := memoryKey(r)
+	if keyErr != nil {
+		return out, keyErr
 	}
 	if err == nil {
 		err = out.addDomain(r, q, key, b)
@@ -104,9 +104,19 @@ var explicitDate = regexp.MustCompile(dayPattern)
 
 func (out *choices) addDomain(r *request, q string, key []byte, b bundle) error {
 	seen := map[string]bool{}
+	fingerprint := questionFingerprint(key, r.user, q)
+	var rejected string
+	if err := r.tx.QueryRowContext(r.Context(), `SELECT coalesce((SELECT statement FROM question_memory
+ WHERE actor=? AND fingerprint=? AND dismissed=1 AND domain=? AND revision=? AND review_version=? AND created>unixepoch()-2592000),'')`,
+		r.user, fingerprint, b.ID, b.Revision, b.ReviewVersion).Scan(&rejected); err != nil {
+		return err
+	}
 	expected, known := semanticIntent(q)
 	dates := explicitDate.FindAllString(q, -1)
-	add := func(statement, source, id string) {
+	add := func(statement, source, id, learning string) {
+		if statement == rejected {
+			return
+		}
 		p, err := parseSQL(statement)
 		if err != nil || !b.allows(p) || seen[p.String()] || (known && p != expected) {
 			return
@@ -120,12 +130,10 @@ func (out *choices) addDomain(r *request, q string, key []byte, b bundle) error 
 			return
 		}
 		seen[p.String()] = true
-		trace := guidanceTrace{Method: "embedding", Revision: b.Revision, ReviewVersion: b.ReviewVersion}
+		trace := guidanceTrace{fingerprint: fingerprint, Learning: learning, Method: "embedding", Revision: b.Revision, ReviewVersion: b.ReviewVersion}
 		switch source {
 		case "personal":
-			trace.Generation = id
-		case "shared":
-			trace.Learning = id
+			trace.SourceGeneration = id
 		case "example":
 			trace.Example = id
 		}
@@ -134,26 +142,26 @@ func (out *choices) addDomain(r *request, q string, key []byte, b bundle) error 
 		json.NewEncoder(mac).Encode([]any{"match-v1", r.user, q, b.ID, p.String(), trace})
 		out.Items = append(out.Items, candidate{hex.EncodeToString(mac.Sum(nil)), describePlan(p), p.String(), source, trace})
 	}
-	rows, err := r.tx.QueryContext(r.Context(), `SELECT statement, 'personal', generation FROM
- (SELECT statement,generation FROM question_memory WHERE actor=? AND domain=? AND revision=? AND review_version=? AND created>unixepoch()-2592000 ORDER BY created DESC,rowid DESC)
- UNION ALL SELECT statement,'shared',id FROM learnings WHERE domain=? AND revision=? AND review_version=? AND state='approved'`,
+	rows, err := r.tx.QueryContext(r.Context(), `SELECT statement, 'personal', generation,coalesce(learning,'') FROM
+ (SELECT statement,generation,learning FROM question_memory WHERE dismissed=0 AND actor=? AND domain=? AND revision=? AND review_version=? AND created>unixepoch()-2592000 ORDER BY created DESC,rowid DESC)
+ UNION ALL SELECT statement,'shared',id,id FROM learnings WHERE domain=? AND revision=? AND review_version=? AND state='approved'`,
 		r.user, b.ID, b.Revision, b.ReviewVersion, b.ID, b.Revision, b.ReviewVersion)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var sql, source, id string
-		if err := rows.Scan(&sql, &source, &id); err != nil {
+		var sql, source, id, learning string
+		if err := rows.Scan(&sql, &source, &id, &learning); err != nil {
 			return err
 		}
-		add(sql, source, id)
+		add(sql, source, id, learning)
 	}
 	if err := rows.Err(); err != nil {
 		return err
 	}
 	for _, e := range b.Examples {
-		add(e.SQL, "example", e.ID)
+		add(e.SQL, "example", e.ID, "")
 	}
 	return nil
 }

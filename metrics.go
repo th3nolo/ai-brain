@@ -201,10 +201,10 @@ func queryFeedback(r *request) (any, error) {
 		}
 		input.Corrected = p.String()
 	}
-	var generation string
+	var generation, route string
 	var seq int64
-	err := r.tx.QueryRowContext(r.Context(), `SELECT seq,coalesce(json_extract(detail,'$.guidance.generation'),'') FROM audit WHERE action='analytics.query'
- AND actor=? AND json_extract(detail,'$.query_id')=?`, r.user, id).Scan(&seq, &generation)
+	err := r.tx.QueryRowContext(r.Context(), `SELECT seq,coalesce(json_extract(detail,'$.guidance.generation'),''),coalesce(json_extract(detail,'$.route'),'') FROM audit WHERE action='analytics.query'
+ AND actor=? AND json_extract(detail,'$.query_id')=?`, r.user, id).Scan(&seq, &generation, &route)
 	if err != nil {
 		return nil, err
 	}
@@ -225,6 +225,11 @@ func queryFeedback(r *request) (any, error) {
 			return nil, failure{409, "feedback already recorded"}
 		}
 		return map[string]bool{"ok": true}, nil
+	}
+	// Before v8, an embedding event could point at the original candidate.
+	// Never apply a new correction to the earlier source question.
+	if route == "embedding" && generation != id {
+		generation = ""
 	}
 	if generation != "" || input.Corrected != "" {
 		if err := reviseMemory(r, generation, id, input.Corrected); err != nil {

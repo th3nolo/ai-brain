@@ -2,7 +2,7 @@
 
 A team can share a report without sharing the underlying documents. Wallcheck stores the query definition and reruns it as each viewer. The same report can correctly show different totals to two colleagues.
 
-This is a single-host adaptation of [Cloudflare’s Town Lake and Skipper architecture](https://blog.cloudflare.com/our-unified-data-platform/). It uses two curated SQL datasets and the existing [resource authorization views](schema.sql). The [version 2 migration](analytics.sql) adds review records, expiring grants, work events, and report definitions. It leaves all analytics access closed at first. [Schema v3](security.sql) enforces credential lifetimes and removes incoming grants on disable. [Schema v4](dimensions.sql) adds facts, calendar dimensions, checks, feedback and report versioning. [Schema v5](context.sql) adds steward approval of example queries. [Schema v6](memory.sql) adds private question memory. [Schema v7](semantic.sql) supports paraphrases and steward decisions. Both APIs and the question client ship in the [same package](README.md#one-linux-package).
+This is a single-host adaptation of [Cloudflare’s Town Lake and Skipper architecture](https://blog.cloudflare.com/our-unified-data-platform/). It uses two curated SQL datasets and the existing [resource authorization views](schema.sql). The [version 2 migration](analytics.sql) adds review records, expiring grants, work events, and report definitions. It leaves all analytics access closed at first. [Schema v3](security.sql) enforces credential lifetimes and removes incoming grants on disable. [Schema v4](dimensions.sql) adds facts, calendar dimensions, checks, feedback and report versioning. [Schema v5](context.sql) adds steward approval of example queries. [Schema v6](memory.sql) adds private question memory. [Schema v7](semantic.sql) supports paraphrases and steward decisions. [Schema v8](feedback.sql) isolates feedback on confirmed matches. Both APIs and the question client ship in the [same package](README.md#one-linux-package).
 
 ## Run it
 
@@ -114,8 +114,17 @@ Add `-verified` on the confirmation command to require verified results. Include
 * The CLI sends the question to `POST /v1/analytics/matches`. Existing deterministic matches win. Ambiguous requests still require clarification. A recognized domain restricts the search. With no trigger, the server searches only active reviewed domains with a current reader grant.
 * The API returns up to 32 distinct eligible plans per domain, drawn from the caller's personal memory, approved organization plans and reviewed examples in that order. Explicit ISO date bounds must match. Each label describes a constrained calculation. No private source wording, resource content, result rows, tokens or SQL go to the encoder. The current question and generated labels do. Vectors live only during ranking.
 * The CLI ranks by cosine similarity. A score below 0.55 or a lead below 0.05 yields no suggestion. These are initial heuristics for local testing. Scores vary by encoder and do not measure correctness. A similar plan may miss exclusions, relative dates or business nuances. No model-generated SQL runs through this path.
-* Submit `question` and `match` to `POST /v1/analytics/query` or `/v1/analytics/plan`. The selection is bound to the authenticated user, exact wording, source, plan and review. The server rebuilds the candidate set, checks the selected plan and applies current ethical walls on execution. A revoked or replaced source invalidates the selection. The ID is reusable while valid and grants no access on its own.
-* Confirmed answers use the `embedding` route. The selection does not publish a new mapping. Feedback on a personal source affects that source. Shared interpretations stay under steward control.
+* Submit `question` and `match` to `POST /v1/analytics/query` or `/v1/analytics/plan`. The selection is bound to the authenticated user, exact wording, source, plan and review. The server rebuilds the candidate set, checks the selected plan and applies current ethical walls on execution. A revoked or replaced source invalidates the selection. After a successful confirmation, repeat the question without the match ID. The ID grants no access on its own.
+
+### Learning from confirmations
+
+Only a successful execution with a confirmed match creates a private entry. Previews, refusals and failed executions leave memory unchanged. The first answer has route `embedding`. Ask again without `-match` to use route `memory`, even for phrases with no recognized domain keyword. The server rechecks the grant, reviewed fields and ethical walls and computes fresh results.
+
+To correct an answer, use the [feedback example](#personal-query-memory) with the query ID of the confirmation or a replay. A validated replacement changes only this question for this user. Its description becomes a candidate for other questions. New embedding suggestions still require confirmation. The encoder weights and similarity thresholds stay fixed.
+
+Sending only a reason dismisses the confirmed mapping and suppresses the same SQL for that normalized question, even if another example offers it. The dismissal counts toward the 256-entry limit and expires with the mapping or when another interpretation replaces it. It has no effect on the original source question, other people or the organization review.
+
+A shared plan retains its approval dependency through private confirmations and corrections. Withdrawal removes these dependent entries. Personal feedback never publishes guidance. Pre-v8 confirmations lack a separate question key, so they accept categorical reports but cannot receive a new replacement. Confirm again on v8 to teach the question.
 
 ## Semantic memory and organization sharing
 
@@ -146,7 +155,7 @@ To stop reuse, submit `{"decision":"withdraw"}` to the same PUT route. Rejected 
 
 ## Personal query memory
 
-A successful planner proposal teaches Wallcheck how to answer the same question for that account. Repeat the question with the CLI or send just the question to the query endpoint. The context endpoint signals a hit with `"memory":true`. The CLI skips Ollama and the answer shows `provenance.route` as `memory`. Each execution gets a fresh query ID and recomputes results under current grants, walls and quality settings. Send `require_verified` on each strict request.
+A confirmed embedding match or successful planner proposal teaches Wallcheck how to answer the same question for that account. Repeat the question with the CLI or send just the question to the query endpoint. The context endpoint signals a hit with `"memory":true`. The CLI skips Ollama and the answer shows `provenance.route` as `memory`. Each execution gets a fresh query ID and recomputes results under current grants, walls and quality settings. Send `require_verified` on each strict request.
 
 For exact matches, only case, whitespace and trailing question marks, periods and exclamation marks are normalized. Built-in questions and reviewed examples take priority. Previews, denied requests, reports and direct SQL never teach a mapping. Old audit entries lack question keys and cannot be imported. A successful plan can still misunderstand the question. Check the returned SQL, especially for relative dates because literal date ranges stay fixed.
 
@@ -158,9 +167,9 @@ api "$reader" PUT "analytics/feedback/$id" \
   '{"reason":"filter","corrected_sql":"SELECT COUNT(*) FROM inventory WHERE kind = '\''file'\''"}'
 ```
 
-Send a reason alone to forget the matching interpretation. A replacement must use the same active domain, measure and permitted fields. For a different measure, forget and rephrase. A replacement for an obsolete or missing mapping returns 409. Feedback on an older interpretation cannot undo a newer fix. Repeating identical feedback is safe.
+Send a reason alone to forget a planner proposal or [dismiss a confirmed match](#learning-from-confirmations). A replacement must use the same active domain, measure and permitted fields. For a different measure, forget and rephrase. A replacement for an obsolete or missing mapping returns 409. Feedback on an older interpretation cannot undo a newer fix. Repeating identical feedback is safe.
 
-Each account retains up to 256 mappings. They stop matching after 30 days from creation or correction, a new review or a revision change. Expired entries are pruned on the next proposal for that account. Disabling the account removes its mappings. Memory stores a keyed question fingerprint and canonical SQL, never prompt text or rows. Protect the database and backups because they contain the key and someone with both can test guesses. The audit and feedback history, including corrected SQL, survives forgetting.
+Each account retains up to 256 mappings. They stop matching after 30 days from creation or correction, a new review or a revision change. Expired entries are pruned on the next proposal or confirmation for that account. Disabling the account removes its mappings. Memory stores a keyed question fingerprint and canonical SQL, never prompt text or rows. Protect the database and backups because they contain the key and someone with both can test guesses. The audit and feedback history, including corrected SQL, survives forgetting.
 
 ## Corrections and evaluation
 

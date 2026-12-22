@@ -318,6 +318,10 @@ func reviewDomain(r *request) (any, error) {
 
 func userBundle(r *request, question string) (bundle, error) {
 	d, id, err := routeDomain(question)
+	fromMemory := err == uncovered
+	if fromMemory {
+		d, err = rememberedDomain(r, question)
+	}
 	if err != nil {
 		return bundle{}, err
 	}
@@ -337,6 +341,9 @@ func userBundle(r *request, question string) (bundle, error) {
 		if err := b.recall(r, question); err != nil {
 			return bundle{}, err
 		}
+	}
+	if fromMemory && !b.Memory {
+		return bundle{}, uncovered
 	}
 	return b, nil
 }
@@ -400,14 +407,15 @@ func listDomains(r *request) (any, error) {
 }
 
 type guidanceTrace struct {
-	Generation    string `json:"generation,omitempty"`
-	fingerprint   []byte
-	semantic      []byte
-	Learning      string `json:"learning,omitempty"`
-	Method        string `json:"method"`
-	Revision      string `json:"revision"`
-	ReviewVersion int64  `json:"review_version"`
-	Example       string `json:"example,omitempty"`
+	SourceGeneration string `json:"source_generation,omitempty"`
+	Generation       string `json:"generation,omitempty"`
+	fingerprint      []byte
+	semantic         []byte
+	Learning         string `json:"learning,omitempty"`
+	Method           string `json:"method"`
+	Revision         string `json:"revision"`
+	ReviewVersion    int64  `json:"review_version"`
+	Example          string `json:"example,omitempty"`
 }
 
 func (b bundle) allows(p plan) bool {

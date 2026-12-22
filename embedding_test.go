@@ -37,6 +37,21 @@ func TestLocalEncoder(t *testing.T) {
 	if err != nil || answer.Provenance.Route != "embedding" || answer.Rows[0].Value != 1 {
 		t.Fatal(answer, err)
 	}
+	again, err := a.suggest(tally, model)
+	if err != nil || again.(queryResult).Provenance.Route != "memory" {
+		t.Fatal(again, err)
+	}
+	// A previously absent plan becomes available to the same encoder.
+	const next = "Give me a tally of the projects at my disposal"
+	if before, err := a.suggest(next, model); err == nil && strings.Contains(before.(suggestion).SQL, "'project'") {
+		t.Fatal(before)
+	}
+	f.call("leo", "PUT", "/analytics/feedback/"+answer.QueryID, projectFix, 200)
+	after, err := a.suggest(next, model)
+	if err != nil || !strings.Contains(after.(suggestion).SQL, "'project'") {
+		t.Fatal(after, err)
+	}
+	t.Log(after)
 }
 
 func TestEmbeddingBoundary(t *testing.T) {

@@ -295,7 +295,7 @@ func runPlan(r *request, p plan, opts execution) (any, error) {
 	if a.Expires <= result.AsOf {
 		return nil, forbidden
 	}
-	if route == "proposal" {
+	if route == "proposal" || route == "embedding" {
 		opts.guidance.Generation = result.QueryID
 		if err := remember(r, domainID, result.SQL, opts.guidance); err != nil {
 			return nil, err

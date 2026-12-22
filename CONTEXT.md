@@ -1,6 +1,6 @@
 # Reviewing analyst guidance
 
-Wallcheck 0.8.0 ships three domain definitions with the Linux service. An administrator reviews the dataset and its columns. That administrator becomes the steward and decides whether to approve the domain guidance. **All guidance starts pending.** Shared examples remain steward-controlled. See [personal query memory](ANALYTICS.md#personal-query-memory) for private corrections.
+Wallcheck 0.9.0 ships three domain definitions with the Linux service. An administrator reviews the dataset and its columns. That administrator becomes the steward and decides whether to approve the domain guidance. **All guidance starts pending.** Shared examples remain steward-controlled. See [personal query memory](ANALYTICS.md#personal-query-memory) for private corrections.
 
 | Domain | Decision | Measure | Example question |
 | --- | --- | --- | --- |

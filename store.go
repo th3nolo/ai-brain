@@ -42,6 +42,9 @@ var memorySchema string
 //go:embed semantic.sql
 var semanticSchema string
 
+//go:embed feedback.sql
+var feedbackSchema string
+
 func init() {
 	sql.Register("wallcheck", &sqlite3.SQLiteDriver{ConnectHook: func(conn *sqlite3.SQLiteConn) error {
 		_, err := conn.Exec("PRAGMA trusted_schema=OFF; PRAGMA temp_store=MEMORY", nil)
@@ -171,7 +174,15 @@ func migrate(db *sql.DB) error {
 		if err = audit(tx, "@operator", "schema.upgrade", "7", map[string]int{"from": 6}); err != nil {
 			return err
 		}
+		fallthrough
 	case 7:
+		if _, err = tx.Exec(feedbackSchema); err != nil {
+			return err
+		}
+		if err = audit(tx, "@operator", "schema.upgrade", "8", map[string]int{"from": 7}); err != nil {
+			return err
+		}
+	case 8:
 	default:
 		return fmt.Errorf("unsupported database version %d", version)
 	}
