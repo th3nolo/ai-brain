@@ -22,6 +22,9 @@ import (
 //go:embed schema.sql
 var schema string
 
+//go:embed analytics.sql
+var analyticsSchema string
+
 var identifier = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$`)
 
 func openDB(path string) (*sql.DB, error) {
@@ -76,7 +79,12 @@ func migrate(db *sql.DB) error {
 		if _, err = tx.Exec(schema); err != nil {
 			return err
 		}
+		fallthrough
 	case 1:
+		if _, err = tx.Exec(analyticsSchema); err != nil {
+			return err
+		}
+	case 2:
 	default:
 		return fmt.Errorf("unsupported database version %d", version)
 	}

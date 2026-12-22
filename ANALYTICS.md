@@ -1,0 +1,95 @@
+# Analytics under ethical walls
+
+A team can share a report without sharing the underlying documents. Wallcheck stores the query definition and reruns it as each viewer. The same report can correctly show different totals to two colleagues.
+
+This is a single-host adaptation of [Cloudflare’s Town Lake and Skipper architecture](https://blog.cloudflare.com/our-unified-data-platform/). It uses two curated SQL datasets and the existing [resource authorization views](schema.sql). The [version 2 migration](analytics.sql) adds review records, expiring grants, work events, and report definitions. It leaves all analytics access closed at first.
+
+## Run it
+
+Run `make smoke` for a disposable example. The [script](scripts/smoke.sh) creates a chat under matter A, attaches a matter B file, and records 30 minutes against the chat. The CLI and a team report both return 30. The owner detaches the file and an admin blocks the reader from B. Even after restarting, the reader sees no rows. The owner still sees 30. Removing the dataset grant returns 403.
+
+For a persistent example, use the [README setup](README.md#run-the-service) through the file share, keeping the server running. With a new database, the following grants Maya and Leo one hour to use the reviewed worklog fields.
+
+```sh
+api "$admin" GET analytics/catalog
+api "$admin" PUT analytics/catalog/worklog '{"expected_version":0,"columns":["matter","kind","day","minutes"]}'
+for person in maya leo; do
+  api "$admin" PUT "analytics/grants/worklog/$person" '{"version":1,"ttl_seconds":3600}'
+done
+api "$owner" PUT "resources/$file/events/review-01" '{"day":"2026-06-01","minutes":30}'
+printf '%s\n' "$reader" | ./wallcheck ask 'Total minutes by matter?'
+```
+
+Use the normalized SQL in the answer to save a report. Both people belong to the `deal` team from the setup.
+
+```sh
+report=$(api "$owner" POST analytics/reports '{"sql":"SELECT matter, SUM(minutes) FROM worklog GROUP BY matter","team":"deal"}' | jq -er .id)
+api "$reader" GET "analytics/reports/$report"
+api "$admin" DELETE analytics/grants/worklog/leo
+api "$reader" GET "analytics/reports/$report"  # now 403
+```
+
+## Data and access model
+
+| Dataset | Grain and lineage | Reviewable fields |
+| --- | --- | --- |
+| `inventory` | One row per resource readable by the caller | `kind`, `matter`, `owner_email` |
+| `worklog` | One work event joined to its resource and checked against current readability | Same fields plus `day` and `minutes` |
+
+These datasets join existing records with incoming facts in SQLite. No document body, title, user credential, or audit payload is in the analytical schema. The primary matter is the grouping key. All historical matters still participate in access checks.
+
+1. A reviewer chooses columns. Every new review replaces the set, increments its version and removes outstanding grants. An empty set closes the dataset.
+2. An administrator issues a time-limited grant for that reviewed version. Administrators also need a grant and ordinary resource access to query.
+3. The compiler checks all referenced columns, including filters. An approved dataset permits row counts. Unapproved fields are hidden from ordinary catalog searches.
+4. The SQL join against `readable` runs under the viewer’s identity. Only authorized rows contribute to totals, ordering, or truncation. No result cache exists.
+5. Owner email is explicitly classified as sensitive. A masked query groups all addresses into one `[redacted]` bucket **before** counting. Raw email requires column approval, a `pii:true` grant, and `include_pii:true` in that direct request. Saved reports and the CLI never request raw values.
+
+## HTTP API
+
+The [main API conventions](API.md) apply. Each write body is a flat JSON object.
+
+| Route | Semantics |
+| --- | --- |
+| `GET /v1/analytics/catalog?q=term` | Search dataset names, descriptions and discoverable fields. Returns lineage, approval version, caller grant expiration in Unix seconds (0 if inactive), and PII capability. Administrators see pending fields. |
+| `PUT /v1/analytics/catalog/{dataset}` | Admin replaces the allowlist using `{"expected_version":0,"columns":["matter","kind"]}`. A stale review returns 409. |
+| `PUT /v1/analytics/grants/{dataset}/{person}` | Admin sets `{"version":1,"ttl_seconds":3600,"pii":false}`. Duration is 1 to 86,400 seconds. A missing review or stale version returns 409. |
+| `DELETE /v1/analytics/grants/{dataset}/{person}` | Revoke the grant immediately. |
+| `PUT /v1/resources/{id}/events/{event}` | A cleared resource owner sends `{"day":"2026-06-01","minutes":30}`. Use a stable, non-sensitive event ID per resource, a UTC date, and 1 to 1,440 whole minutes. Same-key retries with the same data are idempotent. Different data returns 409. |
+| `POST /v1/analytics/query` | Supply `sql` or `question`, up to 512 bytes. Optionally request raw email with `include_pii`. Missing clearance to a dataset or column returns 403. Hidden resources contribute zero rows. |
+| `POST /v1/analytics/reports` | A team member saves `{"team":"deal","sql":"SELECT COUNT(*) FROM inventory"}` and receives an ID. Only the validated definition is stored. |
+| `GET /v1/analytics/reports/{id}` | Owner or current team member reruns the definition under their own credentials. Other users get 404. |
+| `DELETE /v1/analytics/reports/{id}` | The report owner removes the definition. |
+
+The query response includes normalized `sql`, review `version`, execution time `as_of` in Unix seconds, `redacted`, `truncated`, and `rows` containing `value` and an optional `group`. Ungrouped empty results are zero. Grouped empty results are an empty array.
+
+The admin audit stream records successful reviews, grant changes, ingestion, report changes and queries. Query events identify the actor, normalized plan, version, origin and raw-email flag. Authenticated analytics handler rejections record the route template and status. Query results, rejected SQL and question text are excluded. A failed audit write prevents delivery of a result.
+
+## Query language
+
+The [parser and compiler](analytics.go) accept a bounded subset of SELECT. SQLite receives server-defined expressions with bound values. The client cannot submit a database statement for direct execution.
+
+```sql
+SELECT COUNT(*) FROM inventory WHERE kind = 'file'
+SELECT matter, SUM(minutes) FROM worklog GROUP BY matter LIMIT 10
+SELECT day, SUM(minutes) FROM worklog WHERE kind = 'chat' AND day BETWEEN '2026-06-01' AND '2026-06-30' GROUP BY day
+```
+
+Choose `COUNT(*)` or `SUM(minutes)`. Group by at most one dimension. Repeat that field in SELECT and GROUP BY. Optionally filter by kind (file, chat or project), then by an inclusive date range on worklog. With no kind filter use `WHERE day BETWEEN ...`. Groups sort by metric descending and dimension ascending. The default and maximum limit is 100. Unsupported SQL returns 400.
+
+## Ask in plain English
+
+Without a model, `ask` sends a question to a deterministic parser. Start with “how many”, “count”, or “total”, then use “files”, “projects”, “chats”, “resources”, “events”, or “minutes”. Optionally append “by matter”, “by kind”, “by day”, or “by owner email”. Worklog questions also accept “from YYYY-MM-DD to YYYY-MM-DD”. Unknown phrasing returns 422.
+
+For broader wording, [the CLI](ask.go) can use an installed local model supporting [Ollama structured outputs](https://docs.ollama.com/capabilities/structured-outputs). Set `MODEL` to its local name. No model is installed or contacted by default.
+
+```sh
+printf '%s\n' "$reader" | ./wallcheck -model "$MODEL" ask 'Which five matters took the most time?'
+```
+
+The CLI fetches the caller’s authorized catalog, sends only the question, instructions and available schema to `127.0.0.1:11434/api/chat`, and accepts a proposed SQL string. One formatting repair is allowed. Wallcheck revalidates the plan, identity, grant and current walls at execution. The model receives neither the bearer token nor result rows. Check the returned SQL for intent. Model output can be valid and still answer the wrong question.
+
+Use a trusted, local-only model runtime and keep sensitive information out of command arguments and prompts. The CLI process makes the model call outside the database transaction. The HTTP server makes no outbound model calls.
+
+## Scope
+
+This implementation covers a local catalog, idempotent event ingestion, SQL aggregates, an optional model planner and live team reports. There is no distributed warehouse, automatic PII scanner, unrestricted SQL, scheduled transformation engine or chart renderer. The allowlist and sensitivity annotations are maintained in [catalog.go](catalog.go). Review changes to the meaning of a field before deploying them. Raw-event accuracy depends on the submitting owner. Aggregation does not anonymize small groups.

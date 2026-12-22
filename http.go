@@ -80,6 +80,15 @@ func api(db *sql.DB) http.Handler {
 	handle("DELETE /v1/resources/{id}/sources/{source}", sourceLink)
 	handle("PUT /v1/resources/{id}/shares/{kind}/{target}", share)
 	handle("DELETE /v1/resources/{id}/shares/{kind}/{target}", share)
+	handle("GET /v1/analytics/catalog", catalog)
+	handle("PUT /v1/analytics/catalog/{dataset}", reviewDataset)
+	handle("PUT /v1/analytics/grants/{dataset}/{person}", datasetGrant)
+	handle("DELETE /v1/analytics/grants/{dataset}/{person}", datasetGrant)
+	handle("PUT /v1/resources/{id}/events/{event}", ingestWork)
+	handle("POST /v1/analytics/query", queryAnalytics)
+	handle("POST /v1/analytics/reports", saveReport)
+	handle("GET /v1/analytics/reports/{report}", viewReport)
+	handle("DELETE /v1/analytics/reports/{report}", deleteReport)
 	return mux
 }
 
@@ -121,8 +130,32 @@ func execute(db *sql.DB, r *http.Request, fn endpoint) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Persist an authenticated analytics denial without committing a partial
+	// mutation. Only the route template goes into the denial record.
+	analytics := strings.HasPrefix(r.URL.Path, "/v1/analytics/")
+	if analytics {
+		if _, err = tx.ExecContext(ctx, "SAVEPOINT operation"); err != nil {
+			return nil, err
+		}
+	}
 	result, err := fn(req)
 	if err != nil {
+		var reason failure
+		if errors.Is(err, sql.ErrNoRows) {
+			err = missing
+		}
+		if !analytics || !errors.As(err, &reason) || reason.status >= 500 {
+			return nil, err
+		}
+		if _, e := tx.ExecContext(ctx, "ROLLBACK TO operation"); e != nil {
+			return nil, e
+		}
+		if e := audit(tx, req.user, "analytics.denied", r.Pattern, reason.status); e != nil {
+			return nil, e
+		}
+		if e := tx.Commit(); e != nil {
+			return nil, e
+		}
 		return nil, err
 	}
 	if err = tx.Commit(); err != nil {

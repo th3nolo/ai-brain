@@ -1,10 +1,15 @@
 # Wallcheck
 
-A Linux service for enforcing legal matter restrictions on files, projects, conversations, and retrieval. It runs as a single Go binary with an embedded SQLite schema. The server starts empty and uses its own identities, grants, and policy records.
+A Linux service for enforcing legal matter restrictions on files, projects, conversations, retrieval, and shared analytics. It runs as a single Go binary with an embedded SQLite schema. The server starts empty and uses its own identities, grants, and policy records.
 
-[Run the service](#run-the-service) · [HTTP API](API.md) · [Linux operations](deploy/README.md) · [Optional browser simulator](https://th3nolo.github.io/ethical-walls-poc/)
+[Run the service](#run-the-service) · [HTTP API](API.md) · [Analytics and questions](ANALYTICS.md) · [Linux operations](deploy/README.md) · [Optional browser simulator](https://th3nolo.github.io/ethical-walls-poc/)
 
-**Credit** — This independent implementation is inspired by Harvey’s [*Building Ethical Wall Enforcement Into Harvey*](https://www.harvey.ai/blog/building-ethical-wall-enforcement-into-harvey) by Shuaiwei Cui, Lilly Xia, and Nick Howlett (November 13, 2026). No affiliation with Harvey.
+## Inspiration
+
+- Harvey’s [*Building Ethical Wall Enforcement Into Harvey*](https://www.harvey.ai/blog/building-ethical-wall-enforcement-into-harvey) by Shuaiwei Cui, Lilly Xia, and Nick Howlett (November 13, 2026) inspired the matter controls and persistent source history.
+- Cloudflare’s [*How we built Cloudflare’s data platform and an AI agent on top of it*](https://blog.cloudflare.com/our-unified-data-platform/) by Brian Brunner, Dmitry Alexeenko, and Matt Moen (May 28, 2026) inspired the governed catalog, query service and question interface.
+
+Wallcheck is an independent project with no affiliation with either company.
 
 ## The invariant
 
@@ -24,6 +29,12 @@ The [SQL views and trigger](schema.sql) make this rule explicit.
 | Share work | Check direct recipients immediately. Resolve team membership and recheck current clearance on every open. |
 | Retrieve model inputs | Filter before ranking, then rejoin the access view before returning any text. |
 
+## Ask a question under the same walls
+
+The [analytics service](ANALYTICS.md) combines live resource metadata with imported work events. Ask “Total minutes by matter?” or use a constrained SELECT. Each query returns the validated SQL and current results. An optional local Ollama model can translate broader questions.
+
+A new dataset is closed until an administrator approves columns and issues a time-limited grant. Reports store a query definition. Each viewer gets fresh results filtered by their own access, including every wall inherited from removed sources.
+
 ## Run the service
 
 Use Linux, Go 1.25 or newer with cgo enabled, a C compiler, and Make. The [SQLite driver](https://github.com/mattn/go-sqlite3) is the only Go module dependency. The smoke test uses Bash, curl and jq.
@@ -35,7 +46,7 @@ make test
 make smoke
 ```
 
-`make smoke` builds the binary and runs [a real HTTP scenario](scripts/smoke.sh) on a temporary loopback port. It creates accounts, writes policies, shares a conversation, removes a source, changes clearance, restarts the service, and verifies revocation. Its database is disposable.
+`make smoke` builds the binary and runs [a real HTTP scenario](scripts/smoke.sh) on a temporary loopback port. It creates accounts, writes policies, shares a conversation, queries work minutes, shares a report, removes a source, changes clearance, restarts the service, and verifies revocation across both APIs. Its database is disposable.
 
 For a persistent instance, provision local identities once. These examples keep the tokens in shell variables. Protect them as credentials.
 
@@ -63,10 +74,10 @@ file=$(api "$owner" POST resources '{"kind":"file","title":"Term sheet","matter"
 api "$owner" PUT "resources/$file/shares/user/leo"
 api "$reader" GET "resources/$file"
 api "$admin" GET audit
-kill -TERM "$pid"
+# Optional analytics setup uses these same users, token variables and file.
 ```
 
-The default database is `state/wallcheck.db`. The server binds to loopback only. See the [API reference](API.md) for supported operations, status codes, and limits.
+Continue with the [analytics walkthrough](ANALYTICS.md#run-it) or stop the server with `kill -TERM "$pid"`. The default database is `state/wallcheck.db`. The server binds to loopback only. See the [API reference](API.md) for supported operations, status codes, and limits.
 
 ## Verification and scope
 
@@ -75,4 +86,4 @@ The default database is `state/wallcheck.db`. The server binds to loopback only.
 - `make simulator` runs the optional Node.js tests for the [standalone simulator](docs/). GitHub Pages uses fictional data and its own JavaScript implementation. The Go service never trusts browser decisions or serves fixture data.
 - A [systemd unit](deploy/wallcheck.service) and [operations guide](deploy/README.md) cover local installation, credential rotation, backup, and restore.
 
-**Deployment boundary.** This is a single-firm, single-host reference service. It serializes authorization transactions and uses local opaque bearer tokens. It accepts policy pushes and returns text for a caller’s model. It does not poll a provider, infer undeclared sources, run an LLM, or provide SSO, encrypted storage, distributed replication, or tamper-proof logs. Review the [trust assumptions](deploy/README.md#trust-boundaries) before using confidential information.
+**Deployment boundary.** This is a single-firm, single-host reference service. It serializes authorization transactions and uses local opaque bearer tokens. It accepts policy pushes and returns text for a caller’s model. It does not poll a provider, infer undeclared sources, host a model, or provide SSO, encrypted storage, distributed replication, or tamper-proof logs. Review the [trust assumptions](deploy/README.md#trust-boundaries) before using confidential information.

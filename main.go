@@ -8,6 +8,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/signal"
 	"syscall"
@@ -16,6 +17,7 @@ import (
 
 const usage = `wallcheck [-db path] [-listen 127.0.0.1:8080] command
   serve                       start the loopback API
+  ask QUESTION                query the API with a token on stdin, optional -model NAME
   add ID EMAIL                create a user and print a new token
   add-admin ID EMAIL          create a policy administrator and print a new token
   rotate ID                   replace a token and enable the user
@@ -32,10 +34,29 @@ func main() {
 func run() error {
 	file := flag.String("db", "state/wallcheck.db", "SQLite database")
 	addr := flag.String("listen", "127.0.0.1:8080", "loopback address")
+	model := flag.String("model", "", "local Ollama planner for ask")
 	flag.Usage = func() { fmt.Fprintln(os.Stderr, usage) }
 	flag.Parse()
 	if flag.NArg() == 0 {
 		return errors.New(usage)
+	}
+	if flag.Arg(0) == "serve" || flag.Arg(0) == "ask" {
+		endpoint, err := netip.ParseAddrPort(*addr)
+		if err != nil || !endpoint.Addr().IsLoopback() || endpoint.Addr().Zone() != "" {
+			return errors.New("a numeric loopback address is required")
+		}
+		if flag.Arg(0) == "ask" {
+			if flag.NArg() != 2 {
+				return errors.New(usage)
+			}
+			return ask(endpoint.String(), *model, flag.Arg(1))
+		}
+		if flag.NArg() != 1 {
+			return errors.New(usage)
+		}
+	}
+	if *model != "" {
+		return errors.New("-model is only supported with ask")
 	}
 	db, err := openDB(*file)
 	if err != nil {
@@ -48,10 +69,6 @@ func run() error {
 			fmt.Println(token)
 		}
 		return err
-	}
-	host, _, err := net.SplitHostPort(*addr)
-	if err != nil || !net.ParseIP(host).IsLoopback() || flag.NArg() != 1 {
-		return errors.New("serve requires a numeric loopback address")
 	}
 	listener, err := net.Listen("tcp", *addr)
 	if err != nil {

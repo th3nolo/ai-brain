@@ -4,6 +4,10 @@ The service listens on `127.0.0.1:8080` by default. All routes except `GET /heal
 
 Send UTF-8 JSON objects with `Content-Type: application/json`. Use lowercase field names. Maximum request size is 256 KiB. Successful calls return JSON with HTTP 200. Mutating link and share routes take an empty body. Identifiers for users, teams, and matters are 1–64 ASCII letters, digits, dots, hyphens, or underscores beginning with a letter or digit.
 
+## Analytics
+
+See [analytics and questions](ANALYTICS.md#http-api) for catalog reviews, expiring grants, work event ingestion, aggregate queries, and viewer-specific team reports. The same authentication and ethical walls apply.
+
 ## Policy management
 
 | Method and path | Caller | Body or result |
