@@ -1,6 +1,6 @@
 # Reviewing analyst guidance
 
-Wallcheck 0.7.0 ships three domain definitions with the Linux service. An administrator reviews the dataset and its columns. That administrator becomes the steward and decides whether to approve the domain guidance. **All guidance starts pending.** Shared examples remain steward-controlled. See [personal query memory](ANALYTICS.md#personal-query-memory) for private corrections.
+Wallcheck 0.8.0 ships three domain definitions with the Linux service. An administrator reviews the dataset and its columns. That administrator becomes the steward and decides whether to approve the domain guidance. **All guidance starts pending.** Shared examples remain steward-controlled. See [personal query memory](ANALYTICS.md#personal-query-memory) for private corrections.
 
 | Domain | Decision | Measure | Example question |
 | --- | --- | --- | --- |
@@ -45,7 +45,7 @@ Withdraw guidance by reading the current domain again and submitting its current
 
 1. Built-in grammar, named metrics, constrained SQL and reports still use the metric compiler. A recognized question stays deterministic, including when `-model` is present.
 2. For other questions the server checks approved example wording first. Matching normalizes case, whitespace and terminal punctuation. A match runs the reviewed SQL after normal access checks. There is no fuzzy match to a nearby calculation.
-3. Otherwise, whole-word triggers or a supported intent select a single domain. Missing coverage or ambiguity returns 422. A [personal or shared match](ANALYTICS.md#semantic-memory-and-organization-sharing) within the reviewed domain skips the model. Otherwise the command line can use an optional local Ollama model for a new phrasing within one approved domain. Without a model there is no speculative query.
+3. Otherwise, whole-word triggers or a supported intent select a single domain. Missing coverage or ambiguity returns 422. A [personal or shared match](ANALYTICS.md#semantic-memory-and-organization-sharing) within the reviewed domain skips the model. Otherwise the command line can use an optional local Ollama model for a new phrasing within one approved domain. The optional [embedding search](ANALYTICS.md#local-embedding-search) can search across eligible domains when no trigger matches and requires confirmation of suggestions.
 4. The CLI requests one bundle with `POST /v1/analytics/context`. The model receives the question, runbook, constrained grammar, one measure, non-sensitive approved fields and applicable examples. Its system prompt is capped at 8 KiB. No credentials, private records, frequent values, historical questions, steward ID or result samples enter the planner context. Do not include confidential data in a question.
 5. A proposal must be bound to the original question, bundle revision and review version. The server routes again and checks its measure, dimensions, predicates, dataset grant and current walls. A stale review returns 409. Exact examples cannot be overridden by a proposal. The proposal label records the submitted path. It cannot prove a model understood a question.
 

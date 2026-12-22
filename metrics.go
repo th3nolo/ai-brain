@@ -42,6 +42,7 @@ func (p plan) definition(a access) (metricDefinition, error) {
 }
 
 type queryInput struct {
+	Match                 string
 	Proposal, Revision    string
 	ReviewVersion         int64 `json:"review_version"`
 	SQL, Question, Metric string

@@ -6,7 +6,9 @@ A Linux service for enforcing legal matter restrictions on files, projects, conv
 
 ## One Linux package
 
-Wallcheck 0.7.0 ships the ethical wall service, governed analytics and question CLI together. Both APIs use the same account, transaction, audit log and SQLite database. The package includes a systemd unit, service account definition, installer, documentation and build metadata. Production mode uses a Unix socket. The browser simulator remains a separate learning aid.
+Wallcheck 0.8.0 ships the ethical wall service, governed analytics and question CLI together. Both APIs use the same account, transaction, audit log and SQLite database. The package includes a systemd unit, service account definition, installer, documentation and build metadata. Production mode uses a Unix socket. The browser simulator remains a separate learning aid.
+
+[Local embedding search](ANALYTICS.md#local-embedding-search) suggests an authorized query for unfamiliar phrasing. Review the SQL before confirming a match.
 
 [Semantic memory](ANALYTICS.md#semantic-memory-and-organization-sharing) recognizes supported paraphrases and lets stewards approve nominated plans for the organization. Back up before upgrading to schema v7.
 

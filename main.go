@@ -23,7 +23,7 @@ var version = "dev"
 const usage = `wallcheck [-db path] [-listen 127.0.0.1:8080 | -socket path] [-ttl 24h] command
   version                     print the release and embedded SQLite versions
   serve                       start one API for walls and analytics
-  ask QUESTION                query the API with a token on stdin, optional -verified and -model NAME
+  ask QUESTION                query the API with a token on stdin, optional -verified and one of -model NAME, -embed NAME or -match ID
   add ID EMAIL                create a user and print a new token
   add-admin ID EMAIL          create a policy administrator and print a new token
   rotate ID                   replace a token for an active account
@@ -45,12 +45,17 @@ func run() error {
 	ttl := flag.Duration("ttl", defaultTTL, "token lifetime, 1m to 720h")
 	strict := flag.Bool("verified", false, "require live inventory or recently reconciled worklog")
 	model := flag.String("model", "", "local Ollama planner for ask")
+	encoder := flag.String("embed", "", "rank authorized plans with a local Ollama encoder")
+	match := flag.String("match", "", "confirm an embedding suggestion for this question")
 	flag.Usage = func() { fmt.Fprintln(os.Stderr, usage) }
 	flag.Parse()
 	if flag.NArg() == 0 {
 		return errors.New(usage)
 	}
 	command := flag.Arg(0)
+	if (*encoder != "" || *match != "") && (command != "ask" || *model != "" || (*encoder != "" && *match != "")) {
+		return errors.New("use one of -embed, -match or -model with ask")
+	}
 	if *strict && command != "ask" {
 		return errors.New("-verified is only supported with ask")
 	}
@@ -74,7 +79,7 @@ func run() error {
 			if flag.NArg() != 2 {
 				return errors.New(usage)
 			}
-			return ask(endpoint.String(), *socket, *model, flag.Arg(1), *strict)
+			return ask(endpoint.String(), *socket, *model, *encoder, *match, flag.Arg(1), *strict)
 		}
 		if flag.NArg() != 1 {
 			return errors.New(usage)

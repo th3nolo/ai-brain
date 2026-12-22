@@ -24,7 +24,7 @@ type analyst struct {
 	verified           bool
 }
 
-func ask(addr, socket, model, question string, verified bool) error {
+func ask(addr, socket, model, encoder, match, question string, verified bool) error {
 	token, err := bufio.NewReader(io.LimitReader(os.Stdin, 128)).ReadString('\n')
 	if err != nil && err != io.EOF {
 		return err
@@ -56,7 +56,15 @@ func ask(addr, socket, model, question string, verified bool) error {
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	agent := analyst{client: client, base: "http://" + addr + "/v1/analytics", token: token, model: model, verified: verified}
-	result, err := agent.answer(question)
+	var result any
+	switch {
+	case encoder != "":
+		result, err = agent.suggest(question, encoder)
+	case match != "":
+		result, err = agent.confirm(question, match)
+	default:
+		result, err = agent.answer(question)
+	}
 	if err != nil {
 		return err
 	}
@@ -79,14 +87,15 @@ func (a analyst) send(path string, body any, out any) error {
 		}
 	}
 	url := a.base + path
-	if path == "/api/chat" {
-		url = "http://127.0.0.1:11434/api/chat"
+	local := path == "/api/chat" || path == "/api/embed"
+	if local {
+		url = "http://127.0.0.1:11434" + path
 	}
 	req, err := http.NewRequest(method, url, bytes.NewReader(payload))
 	if err != nil {
 		return err
 	}
-	if path != "/api/chat" {
+	if !local {
 		req.Header.Set("Authorization", "Bearer "+a.token)
 	}
 	req.Header.Set("Content-Type", "application/json")
@@ -97,7 +106,7 @@ func (a analyst) send(path string, body any, out any) error {
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
 		// Render only known local messages. Never echo an arbitrary response body.
-		if path != "/api/chat" {
+		if !local {
 			var problem struct{ Error string }
 			if json.NewDecoder(io.LimitReader(resp.Body, 1024)).Decode(&problem) == nil {
 				for _, known := range []failure{uncovered, clarify, unsupportedQuestion, unverified, needsReview, tooManyFacts} {
@@ -109,11 +118,15 @@ func (a analyst) send(path string, body any, out any) error {
 		}
 		return fmt.Errorf("%s returned HTTP %d", path, resp.StatusCode)
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, (128<<10)+1))
+	limit := 128 << 10
+	if path == "/api/embed" {
+		limit = 1 << 20
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, int64(limit)+1))
 	if err != nil {
 		return err
 	}
-	if len(data) > 128<<10 {
+	if len(data) > limit {
 		return errors.New("response too large")
 	}
 	return json.Unmarshal(data, out)

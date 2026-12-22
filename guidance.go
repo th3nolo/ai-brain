@@ -423,6 +423,9 @@ func (b bundle) allows(p plan) bool {
 }
 
 func resolveGuidance(r *request, in queryInput) (plan, *guidanceTrace, error) {
+	if in.Match != "" {
+		return resolveMatch(r, in)
+	}
 	if in.IncludePII {
 		return plan{}, nil, forbidden
 	}

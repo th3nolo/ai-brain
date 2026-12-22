@@ -324,7 +324,7 @@ func analyze(r *request, preview bool) (any, error) {
 		if err == nil {
 			opts.origin = opts.guidance.Method
 		}
-	} else if input.Proposal != "" || input.Revision != "" || input.ReviewVersion != 0 {
+	} else if input.Match != "" || input.Proposal != "" || input.Revision != "" || input.ReviewVersion != 0 {
 		return nil, invalid
 	}
 	if err != nil {

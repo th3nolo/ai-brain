@@ -21,9 +21,9 @@ The gateway must authenticate remote clients, use TLS, map identities to individ
 Use a Linux host with systemd, glibc compatible with the build host and the matching CPU architecture. Build from source with `make package` or obtain a trusted archive and digest. Compare the checksum against a digest from a trusted channel before executing code. Extract as an unprivileged user in a fresh private directory. The example uses x86-64.
 
 ```sh
-sha256sum -c wallcheck-0.7.0-linux-amd64.tar.gz.sha256
-tar -xzf wallcheck-0.7.0-linux-amd64.tar.gz
-cd wallcheck-0.7.0-linux-amd64
+sha256sum -c wallcheck-0.8.0-linux-amd64.tar.gz.sha256
+tar -xzf wallcheck-0.8.0-linux-amd64.tar.gz
+cd wallcheck-0.8.0-linux-amd64
 sha256sum -c MANIFEST.sha256
 ./wallcheck version
 ```

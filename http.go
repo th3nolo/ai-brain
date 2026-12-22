@@ -93,6 +93,7 @@ func api(db *sql.DB) http.Handler {
 	handle("PUT /v1/analytics/domains/{domain}/learnings/{learning}", decideLearning)
 	handle("GET /v1/analytics/outcomes", analystOutcomes)
 	handle("PUT /v1/analytics/domains/{domain}", reviewDomain)
+	handle("POST /v1/analytics/matches", listMatches)
 	handle("POST /v1/analytics/context", getContext)
 	handle("POST /v1/analytics/plan", previewPlan)
 	handle("POST /v1/analytics/query", queryAnalytics)

@@ -88,6 +88,35 @@ Only a currently cleared resource owner can reconcile it. The through date must 
 
 Exploratory queries return quality alongside rows. Set `require_verified:true` on a query or saved report to return 409 without results unless the status is live or reconciled. A strict worklog report needs a bounded period. Set the flag again when creating the report, since the SQL string contains no quality controls. A saved report pins its metric version and recalculates quality for each viewer. A version conflict requires an owner to review and recreate the report.
 
+## Local embedding search
+
+Use `-embed` to find a nearby interpretation when a question falls outside the grammar. The API service keeps its network isolation. Run Ollama on the CLI host, disable cloud inference with `OLLAMA_NO_CLOUD=1` in the Ollama server environment and install a trusted local model with `ollama pull all-minilm`. Wallcheck contacts only the loopback endpoint. The operator controls whether that process logs or forwards inputs. Keep confidential details out of questions.
+
+With the holdings examples approved and a reader grant, try the following.
+
+```sh
+q='Give me a tally of the files at my disposal'
+preview=$(printf '%s\n' "$reader" | ./wallcheck -embed all-minilm ask "$q")
+printf '%s\n' "$preview" | jq .
+```
+
+A deterministic answer returns rows directly. A vector suggestion has `confirmation_required`, SQL, source, similarity and a match ID. Check the measure, grouping, dates, filters and limit. For the example above, expect an inventory count restricted to files. Only after checking the SQL, use the same wording and identity to confirm.
+
+```sh
+id=$(printf '%s\n' "$preview" | jq -er 'select(.confirmation_required) | .match')
+printf '%s\n' "$reader" | ./wallcheck -match "$id" ask "$q"
+```
+
+Add `-verified` on the confirmation command to require verified results. Include `-socket /run/wallcheck/api.sock` on both commands for the packaged service. The model is optional and installed separately. To exercise the live integration test, run `WALLCHECK_TEST_ENCODER=all-minilm go test -run TestLocalEncoder -v`.
+
+### Retrieval and access checks
+
+* The CLI sends the question to `POST /v1/analytics/matches`. Existing deterministic matches win. Ambiguous requests still require clarification. A recognized domain restricts the search. With no trigger, the server searches only active reviewed domains with a current reader grant.
+* The API returns up to 32 distinct eligible plans per domain, drawn from the caller's personal memory, approved organization plans and reviewed examples in that order. Explicit ISO date bounds must match. Each label describes a constrained calculation. No private source wording, resource content, result rows, tokens or SQL go to the encoder. The current question and generated labels do. Vectors live only during ranking.
+* The CLI ranks by cosine similarity. A score below 0.55 or a lead below 0.05 yields no suggestion. These are initial heuristics for local testing. Scores vary by encoder and do not measure correctness. A similar plan may miss exclusions, relative dates or business nuances. No model-generated SQL runs through this path.
+* Submit `question` and `match` to `POST /v1/analytics/query` or `/v1/analytics/plan`. The selection is bound to the authenticated user, exact wording, source, plan and review. The server rebuilds the candidate set, checks the selected plan and applies current ethical walls on execution. A revoked or replaced source invalidates the selection. The ID is reusable while valid and grants no access on its own.
+* Confirmed answers use the `embedding` route. The selection does not publish a new mapping. Feedback on a personal source affects that source. Shared interpretations stay under steward control.
+
 ## Semantic memory and organization sharing
 
 Wallcheck uses a local English grammar for resource counts, work entry counts and logged minutes. For example, “How many files are available?” and “Show the number of documents” have the same intent. “Show yearly effort” and “Give me logged minutes per year” also match. The metric, resource kind, grouping, dates and limit must agree. An unknown qualifier like “except archived files” prevents semantic reuse. The optional planner can still receive unfamiliar questions, so check its proposed SQL.
