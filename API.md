@@ -6,7 +6,7 @@ Send UTF-8 JSON objects with `Content-Type: application/json`. Use lowercase ASC
 
 ## Analytics
 
-See [analytics and questions](ANALYTICS.md#http-api) for catalog reviews, expiring grants, work event ingestion, aggregate queries, and viewer-specific team reports. The same authentication and ethical walls apply.
+See [analytics and questions](ANALYTICS.md#http-api) for catalog reviews, expiring grants, work event ingestion, aggregate queries, and viewer-specific team reports. The same authentication and ethical walls apply. The [metric and reconciliation API](ANALYTICS.md#canonical-metrics) covers named metrics, input checks, report quality requirements and correction feedback.
 
 ## Policy management
 
@@ -73,8 +73,8 @@ Repeated identical work events do not create a second ingestion event. Audit exp
 | 401 | Missing, invalid, expired, disabled, or replaced token |
 | 403 | Admin access required or direct share blocked. A blocked share omits the matter name. |
 | 404 | Unknown or inaccessible content. Both return `{"error":"not found"}`. |
-| 409 | Stale wall version or source limit reached |
-| 422 | An exclusion list could not be resolved fully |
+| 409 | Stale wall version, source limit reached, metric version conflict, duplicate correction conflict or missing verified coverage |
+| 422 | Unresolved exclusion list, ambiguous or unsupported question |
 | 503 | Service busy or database operation failed |
 
 `GET /healthz` checks database connectivity. It discloses no account or resource information.

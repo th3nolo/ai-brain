@@ -19,7 +19,7 @@ var selectSyntax = regexp.MustCompile(
 		`(?: where kind *= *'(file|chat|project)')?(?: (where|and) day between '` + dayPattern + `' and '` + dayPattern + `')?` +
 		`(?: group by ([a-z_]+))?(?: order by 2 desc)?(?: limit ([1-9][0-9]?|100))?$`)
 var questionSyntax = regexp.MustCompile(
-	`^(?:how many|count|total) (files|projects|chats|resources|events|minutes)(?: (?:by|per) (kind|matter|day|owner email))?` +
+	`^(?:how many|count|total) (files|projects|chats|resources|events|minutes)(?: (?:by|per) (kind|matter|day|month|quarter|year|owner email))?` +
 		`(?: from ` + dayPattern + ` to ` + dayPattern + `)?\??$`)
 
 type plan struct {
@@ -65,9 +65,15 @@ func parseSQL(s string) (plan, error) {
 	return p.validateDates()
 }
 
+var ambiguousQuestion = regexp.MustCompile(`\b(active|billable|billing|fees|revenue|utilization|productivity|hours|clients|growth|profit)\b|^(count|total|how many) work\??$`)
+var clarify = failure{422, "clarify the measure and period: choose visible resources, work events or logged minutes, optionally with a UTC date range"}
+
 func parseQuestion(question string) (plan, error) {
 	if len(question) > 512 {
 		return plan{}, invalid
+	}
+	if ambiguousQuestion.MatchString(normalize(question)) {
+		return plan{}, clarify
 	}
 	m := questionSyntax.FindStringSubmatch(normalize(question))
 	if m == nil {
@@ -116,57 +122,66 @@ type queryRow struct {
 	Value int64  `json:"value"`
 }
 type queryResult struct {
-	SQL       string     `json:"sql"`
-	Version   int64      `json:"version"`
-	AsOf      int64      `json:"as_of"`
-	Redacted  bool       `json:"redacted"`
-	Truncated bool       `json:"truncated"`
-	Rows      []queryRow `json:"rows"`
+	QueryID    string     `json:"query_id"`
+	Provenance provenance `json:"provenance"`
+	SQL        string     `json:"sql"`
+	Version    int64      `json:"version"`
+	AsOf       int64      `json:"as_of"`
+	Redacted   bool       `json:"redacted"`
+	Truncated  bool       `json:"truncated"`
+	Rows       []queryRow `json:"rows"`
 }
 
-// Validate every referenced field (including predicates) before constructing
-// the query. No raw email ever enters the masked grouping or sort.
-func authorizePlan(r *request, p plan, raw bool) (access, error) {
+type authorization struct {
+	access
+	dataset dataset
+	metric  metricDefinition
+}
+
+// Resolve the catalog once per transaction, including fields used only
+// in predicates. All query, report and question paths meet here.
+func authorizePlan(r *request, p plan, raw bool) (authorization, error) {
 	d, err := lookupDataset(p.dataset)
 	if err != nil {
-		return access{}, err
+		return authorization{}, err
 	}
 	a, err := datasetAccess(r, d)
 	if err != nil {
-		return access{}, err
+		return authorization{}, err
 	}
-	if a.Expires == 0 || len(a.Approved) == 0 {
-		return a, forbidden
+	m, err := p.definition(a)
+	if err != nil {
+		return authorization{}, err
 	}
-	if p.metric == "sum(minutes)" && !slices.Contains(a.Approved, "minutes") {
-		return a, forbidden
+	if p.from != "" && !slices.Contains(a.Approved, "day") ||
+		p.kind != "" && !slices.Contains(a.Approved, "kind") ||
+		p.group != "" && (p.group == "minutes" || !slices.Contains(a.Approved, p.group)) ||
+		raw && (!a.PII || p.group != "owner_email") {
+		return authorization{}, forbidden
 	}
-	if p.from != "" && !slices.Contains(a.Approved, "day") {
-		return a, forbidden
-	}
-	if p.kind != "" && !slices.Contains(a.Approved, "kind") {
-		return a, forbidden
-	}
-	if p.group != "" && (p.group == "minutes" || !slices.Contains(a.Approved, p.group)) {
-		return a, forbidden
-	}
-	if raw && (!a.PII || p.group != "owner_email") {
-		return a, forbidden
-	}
-	return a, nil
+	return authorization{a, d, m}, nil
 }
 
-func runPlan(r *request, p plan, raw bool, origin string) (any, error) {
-	a, err := authorizePlan(r, p, raw)
+type execution struct {
+	origin        string
+	raw, strict   bool
+	pinnedVersion int
+}
+
+func runPlan(r *request, p plan, opts execution) (any, error) {
+	a, err := authorizePlan(r, p, opts.raw)
 	if err != nil {
 		return nil, err
 	}
-	result := queryResult{SQL: p.String(), Version: a.Version, Rows: []queryRow{}}
-	d, _ := lookupDataset(p.dataset)
-	measure := "count(*)"
-	if p.metric == "sum(minutes)" {
-		measure = "coalesce(sum(e.minutes),0)"
+	d, m := a.dataset, a.metric
+	if opts.pinnedVersion != 0 && opts.pinnedVersion != m.Version {
+		return nil, failure{409, "metric definition changed, review and recreate the report"}
 	}
+	result := queryResult{SQL: p.String(), Version: a.Version, Rows: []queryRow{}}
+	var key [16]byte
+	rand.Read(key[:])
+	result.QueryID = hex.EncodeToString(key[:])
+	result.Provenance = provenance{Metric: m, Steward: a.Steward, Grain: d.Description, Lineage: d.Lineage, Source: "semantic"}
 	group := "''"
 	if p.group != "" {
 		c, ok := d.field(p.group)
@@ -174,16 +189,21 @@ func runPlan(r *request, p plan, raw bool, origin string) (any, error) {
 			return nil, forbidden
 		}
 		group = c.expr
-		if c.Sensitive && !raw {
+		if c.Sensitive && !opts.raw {
 			group = "'[redacted]'"
 			result.Redacted = true
 		}
 	}
-	stmt := "SELECT " + group + "," + measure + " FROM readable a JOIN resources r ON r.id=a.resource"
+	fact := "fact_inventory"
 	if p.dataset == "worklog" {
-		stmt += " JOIN work_events e ON e.resource=r.id"
+		fact = "fact_worklog"
 	}
-	if raw {
+	stmt := "SELECT " + group + "," + m.expr + " FROM readable a JOIN " + fact + " e ON e.resource=a.resource JOIN dim_resource r ON r.resource=e.resource"
+	if p.dataset == "worklog" {
+		stmt += " JOIN dim_calendar d ON d.day=e.day"
+	}
+	if opts.raw {
+		result.Provenance.Lineage = append(slices.Clone(d.Lineage), "people")
 		stmt += " JOIN people p ON p.id=r.owner"
 	}
 	stmt += " WHERE a.person=?"
@@ -220,41 +240,40 @@ func runPlan(r *request, p plan, raw bool, origin string) (any, error) {
 		return nil, err
 	}
 	// A long query must not return data under an expired grant.
+	if err = p.quality(r, &result.Provenance, time.Now().Unix()); err != nil {
+		return nil, err
+	}
+	if opts.strict && result.Provenance.Quality != "live" && result.Provenance.Quality != "reconciled" {
+		return nil, failure{409, "current scope lacks fresh reconciled data for this period"}
+	}
 	result.AsOf = time.Now().Unix()
 	if a.Expires <= result.AsOf {
 		return nil, forbidden
 	}
 	err = audit(r.tx, r.user, "analytics.query", p.dataset, map[string]any{
-		"sql": result.SQL, "version": a.Version, "raw_pii": raw, "origin": origin,
+		"query_id": result.QueryID, "metric": m.ID, "metric_version": m.Version, "quality": result.Provenance.Quality, "require_verified": opts.strict,
+		"sql": result.SQL, "version": a.Version, "raw_pii": opts.raw, "origin": opts.origin,
 	})
 	return result, err
 }
 
 func queryAnalytics(r *request) (any, error) {
-	var input struct {
-		SQL, Question string
-		IncludePII    bool `json:"include_pii"`
-	}
-	if r.decode(&input) != nil || (input.Question == "") == (input.SQL == "") {
+	var input queryInput
+	if r.decode(&input) != nil {
 		return nil, invalid
 	}
-	var p plan
-	var err error
-	origin := "sql"
-	if input.Question != "" {
-		p, err = parseQuestion(input.Question)
-		origin = "question"
-	} else {
-		p, err = parseSQL(input.SQL)
-	}
+	p, origin, err := input.resolve()
 	if err != nil {
 		return nil, err
 	}
-	return runPlan(r, p, input.IncludePII, origin)
+	return runPlan(r, p, execution{origin: origin, raw: input.IncludePII, strict: input.RequireVerified})
 }
 
 func saveReport(r *request) (any, error) {
-	var input struct{ SQL, Team string }
+	var input struct {
+		SQL, Team       string
+		RequireVerified bool `json:"require_verified"`
+	}
 	if r.decode(&input) != nil || !identifier.MatchString(input.Team) {
 		return nil, invalid
 	}
@@ -262,7 +281,11 @@ func saveReport(r *request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err = authorizePlan(r, p, false); err != nil {
+	if input.RequireVerified && p.dataset == "worklog" && p.to == "" {
+		return nil, invalid
+	}
+	a, err := authorizePlan(r, p, false)
+	if err != nil {
 		return nil, err
 	}
 	var one int
@@ -272,18 +295,20 @@ func saveReport(r *request) (any, error) {
 	var key [16]byte
 	rand.Read(key[:])
 	id := hex.EncodeToString(key[:])
-	if _, err = r.tx.ExecContext(r.Context(), "INSERT INTO reports VALUES(?,?,?,?)", id, r.user, input.Team, p.String()); err != nil {
+	if _, err = r.tx.ExecContext(r.Context(), "INSERT INTO reports(id,owner,team,statement,metric_version,require_verified) VALUES(?,?,?,?,?,?)", id, r.user, input.Team, p.String(), a.metric.Version, input.RequireVerified); err != nil {
 		return nil, err
 	}
-	err = audit(r.tx, r.user, "analytics.save", id, map[string]string{"team": input.Team, "sql": p.String()})
+	err = audit(r.tx, r.user, "analytics.save", id, map[string]any{"team": input.Team, "sql": p.String(), "require_verified": input.RequireVerified})
 	return map[string]string{"id": id}, err
 }
 
 func viewReport(r *request) (any, error) {
 	var statement string
+	var strict bool
+	var pinned int
 	id := r.PathValue("report")
-	err := r.tx.QueryRowContext(r.Context(), `SELECT statement FROM reports s WHERE s.id=? AND
- (s.owner=? OR EXISTS(SELECT 1 FROM teams t WHERE t.team=s.team AND t.person=?))`, id, r.user, r.user).Scan(&statement)
+	err := r.tx.QueryRowContext(r.Context(), `SELECT statement,require_verified,metric_version FROM reports s WHERE s.id=? AND
+ (s.owner=? OR EXISTS(SELECT 1 FROM teams t WHERE t.team=s.team AND t.person=?))`, id, r.user, r.user).Scan(&statement, &strict, &pinned)
 	if err != nil {
 		return nil, err
 	}
@@ -291,7 +316,7 @@ func viewReport(r *request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return runPlan(r, p, false, "report/"+id)
+	return runPlan(r, p, execution{origin: "report/" + id, strict: strict, pinnedVersion: pinned})
 }
 
 func deleteReport(r *request) (any, error) {

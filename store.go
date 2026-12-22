@@ -30,6 +30,9 @@ var analyticsSchema string
 //go:embed security.sql
 var securitySchema string
 
+//go:embed dimensions.sql
+var dimensionsSchema string
+
 func init() {
 	sql.Register("wallcheck", &sqlite3.SQLiteDriver{ConnectHook: func(conn *sqlite3.SQLiteConn) error {
 		_, err := conn.Exec("PRAGMA trusted_schema=OFF; PRAGMA temp_store=MEMORY", nil)
@@ -127,19 +130,27 @@ func migrate(db *sql.DB) error {
 		if err = audit(tx, "@operator", "schema.upgrade", "3", map[string]int{"from": version}); err != nil {
 			return err
 		}
+		fallthrough
 	case 3:
+		if _, err = tx.Exec(dimensionsSchema); err != nil {
+			return err
+		}
+		if err = audit(tx, "@operator", "schema.upgrade", "4", map[string]int{"from": 3}); err != nil {
+			return err
+		}
+	case 4:
 	default:
 		return fmt.Errorf("unsupported database version %d", version)
 	}
 	// Do not accept new writes if a required policy object is missing.
 	var objects int
 	err = tx.QueryRow(`SELECT count(*) FROM sqlite_schema
- WHERE (type='trigger' AND name IN ('remember_source','disable_person'))
- OR (type='view' AND name IN ('readable','cleared','required','clearance'))`).Scan(&objects)
+ WHERE (type='trigger' AND name IN ('remember_source','disable_person','record_work_day'))
+ OR (type='view' AND name IN ('readable','cleared','required','clearance','dim_resource','fact_inventory','fact_worklog'))`).Scan(&objects)
 	if err != nil {
 		return err
 	}
-	if objects != 6 {
+	if objects != 10 {
 		return errors.New("incomplete enforcement schema")
 	}
 	return tx.Commit()

@@ -10,18 +10,19 @@ The gateway must authenticate remote clients, use TLS, map identities to individ
 
 1. Stop traffic and the old service. Verify your recovery copy before opening the database with the new release. Review any existing custom systemd overrides and switch clients to the Unix socket.
 2. Check all parent directories are trusted. The state directory must be owned by the service user with mode 0700. Existing database, WAL, shared memory and journal files must be regular files with one link, owned by that user with mode 0600. Never discard sidecars during an upgrade.
-3. The first database command upgrades v1 or v2 to v3 atomically. Version 1 also receives the analytics tables with no grants. **Existing active tokens expire 24 hours after migration.** Rotate and distribute new tokens through a secret manager within that window. Restarting does not reset it.
-4. Incoming direct shares, team memberships and analytics grants for disabled users are removed. Exclusions, ownership, outgoing shares, team definitions in reports, history and administrative roles remain. Review permissions before re-enabling anyone.
-5. Old binaries reject schema v3. Roll back by stopping the service and restoring the verified pre-upgrade snapshot into a fresh private directory. Reconcile changes since that snapshot before admitting traffic.
+3. The first database command upgrades v1, v2 or v3 to v4 atomically. Version 1 also receives the analytics tables with no grants. **Tokens from v1 and v2 expire 24 hours after migration.** Existing v3 token deadlines stay unchanged. Rotate and distribute new tokens through a secret manager within that window. Restarting does not reset it.
+4. When crossing v3, incoming direct shares, team memberships and analytics grants for disabled users are removed. Exclusions, ownership, outgoing shares, team definitions in reports, history and administrative roles remain. Review permissions before re-enabling anyone.
+5. Version 4 derives the UTC calendar from existing work entries and recovers the latest dataset reviewer from audit history where available. Existing reports retain version 1 metric semantics and advisory quality status. New calendar fields require explicit approval and new grants. No imported work is assumed reconciled. Plan a maintenance window and storage space for calendar and index construction.
+6. Old binaries reject schema v4. Roll back by stopping the service and restoring the verified pre-upgrade snapshot into a fresh private directory. Reconcile changes since that snapshot before admitting traffic.
 
 ## Installation
 
 Use a Linux host with systemd, glibc compatible with the build host and the matching CPU architecture. Build from source with `make package` or obtain a trusted archive and digest. Compare the checksum against a digest from a trusted channel before executing code. Extract as an unprivileged user in a fresh private directory. The example uses x86-64.
 
 ```sh
-sha256sum -c wallcheck-0.3.0-linux-amd64.tar.gz.sha256
-tar -xzf wallcheck-0.3.0-linux-amd64.tar.gz
-cd wallcheck-0.3.0-linux-amd64
+sha256sum -c wallcheck-0.4.0-linux-amd64.tar.gz.sha256
+tar -xzf wallcheck-0.4.0-linux-amd64.tar.gz
+cd wallcheck-0.4.0-linux-amd64
 sha256sum -c MANIFEST.sha256
 ./wallcheck version
 ```
@@ -71,6 +72,12 @@ api "$admin_key" GET audit
 # After dataset review and grant
 printf '%s\n' "$maya_key" | wallcheck -socket /run/wallcheck/api.sock ask 'Total minutes by matter?'
 ```
+
+## Analytics operations
+
+Assign accountable reviewers to each dataset. Approval sets the steward to the reviewer ID and invalidates existing grants. Check that names, business definitions and calendar conventions match the organization. Reconcile imported records with independent source totals every day. A check older than 24 hours cannot support a strict worklog report. See the [analytics guide](../ANALYTICS.md#reconcile-a-closed-period).
+
+Review the admin quality summary alongside the CI evaluations weekly. For a disputed metric, obtain a sanitized example, add a fixed test, review the business definition, update both guidance files as needed and bump the metric version for a change in meaning. Recreate affected pinned reports after sign-off. Keep approval for leadership or regulated decisions with an accountable human.
 
 ## Recovery and limits
 
