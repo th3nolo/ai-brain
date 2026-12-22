@@ -92,7 +92,7 @@ type documentEvent struct {
 }
 
 func brainDigest(v any) string {
-	// Inputs consist only of strings, integers, bools and slices of those types.
+	// Callers use JSON-safe values, including finite similarity scores.
 	b, _ := json.Marshal(v)
 	return fmt.Sprintf("%x", sha256.Sum256(b))
 }
@@ -208,19 +208,34 @@ func syncBrainSource(r *request) (any, error) {
 		return nil, changedKnowledge
 	}
 	if d.Revision > revision {
+		if r.semantic && !d.Withdraw && r.vectors == nil {
+			blocks := paragraphs(d.Body)
+			if len(blocks) == 0 || len(blocks) > 128 {
+				return nil, invalid
+			}
+			for i, text := range blocks {
+				blocks[i] = embeddingText(d.Title, text)
+			}
+			return inference(blocks), audit(r.tx, r.user, "brain.encode", space, len(blocks))
+		}
 		if _, err = r.tx.ExecContext(ctx, `DELETE FROM brain_passages WHERE source=?`, id); err != nil {
 			return nil, err
 		}
-		_, err = r.tx.ExecContext(ctx, `INSERT INTO brain_sources(id,space,origin,external,revision,digest,kind,title,link,captured,expires,withdrawn)
- VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,digest=excluded.digest,
- kind=excluded.kind,title=excluded.title,link=excluded.link,captured=excluded.captured,expires=excluded.expires,withdrawn=excluded.withdrawn`,
-			id, space, origin, key, d.Revision, digest, d.Kind, d.Title, d.Link, now, d.Expires, d.Withdraw)
+		_, err = r.tx.ExecContext(ctx, `INSERT INTO brain_sources(id,space,origin,external,revision,digest,kind,title,link,captured,expires,withdrawn,content_hash)
+ VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,digest=excluded.digest,
+ kind=excluded.kind,title=excluded.title,link=excluded.link,captured=excluded.captured,expires=excluded.expires,withdrawn=excluded.withdrawn,content_hash=excluded.content_hash`,
+			id, space, origin, key, d.Revision, digest, d.Kind, d.Title, d.Link, now, d.Expires, d.Withdraw, d.contentHash())
 		if err != nil {
 			return nil, err
 		}
 		if !d.Withdraw {
 			if err = indexPassages(r, id, d); err != nil {
 				return nil, err
+			}
+			for i, vector := range r.vectors {
+				if err = saveVector(r.tx, id, i+1, vector); err != nil {
+					return nil, err
+				}
 			}
 		}
 	}

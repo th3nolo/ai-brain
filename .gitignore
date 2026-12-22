@@ -8,3 +8,11 @@
 .env*
 coverage.out
 /dist/
+
+# Local experiments and model files
+__pycache__/
+.venv/
+*.onnx
+*.gguf
+*.safetensors
+*.sock

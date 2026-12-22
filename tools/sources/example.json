@@ -1,0 +1,14 @@
+{
+  "space": "library",
+  "team": "pilot",
+  "origin": "sync-handbook",
+  "ttl_hours": 24,
+  "documents": [
+    {
+      "id": "expenses",
+      "provider": "folder",
+      "path": "expenses.md",
+      "title": "Expense reimbursement policy"
+    }
+  ]
+}

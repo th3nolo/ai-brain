@@ -25,7 +25,7 @@ Build a departmental evaluation set before scaling. Include known answers, ambig
 
 | Reading | Principle | Project decision |
 | --- | --- | --- |
-| [Cerebras · Enterprise knowledge base](https://www.cerebras.ai/blog/how-we-built-our-knowledge-base) | Treat a thread as a connected unit. Combine exact identifiers, uncommon terms and semantic matches. | A thread is one source with ordered passages. Enterprise research uses deterministic term and title ranking today. Hybrid retrieval needs a measured improvement. |
+| [Cerebras · Enterprise knowledge base](https://www.cerebras.ai/blog/how-we-built-our-knowledge-base) | Treat a thread as a connected unit. Combine exact identifiers, uncommon terms and semantic matches. | A thread is one source with ordered passages. Teams can use keyword ranking, local multilingual vectors or both. [The comparison](MULTILINGUAL.md#what-changed) includes out-of-scope controls and a persistent ambiguity. |
 | [Dropbox · Dash context engine](https://dropbox.tech/machine-learning/vp-josh-clemm-knowledge-graphs-mcp-and-dspy-dash) | Connect identities, content and activity before exposing narrow tools. | Explicit links connect team, space, steward, source, revision, passage, review and answer. Cross-source entity resolution remains open. |
 | [Uber · Enhanced agentic retrieval](https://www.uber.com/us/en/blog/enhanced-agentic-rag/) | Route uncertain questions and verify the evidence before presenting a result. | Separate reviewed answers, conflicting advice, candidate evidence and insufficient evidence. The local model can select existing passages only. |
 | [Uber · Genie](https://www.uber.com/us/en/blog/genie-ubers-gen-ai-on-call-copilot/) | Start with recurring operational questions and send gaps to the people maintaining the runbook. | Incident and runbook source kinds, named stewards and a review queue. No automated incident actions. |
@@ -69,8 +69,8 @@ The [six-team question exercise](GUIDE.md#ask-in-another-language) separates fin
 ## Recommended order after this release
 
 1. Pilot two teams with a real source of record, a named steward, one recurring decision and one support workflow each. Measure how often a person can resolve the question from the cited source. Capture corrections with consent.
-2. Add a connector with a durable cursor, access synchronization, retries, deletion reconciliation and freshness monitoring. Do not mirror a source into a broader audience. Add identity federation before a wider rollout.
+2. Extend the opt-in folder and public GitHub adapters with upstream access synchronization, retries, deletion reconciliation and freshness monitoring. Do not mirror a source into a broader audience. Add identity federation before a wider rollout.
 3. Add permission-aware research threads. Store references to evidence, recheck every source on every turn and share, and return a visible knowledge gap when access changes. Expose a client workflow for escalating missing answers to the steward.
-4. Benchmark lexical, semantic and combined retrieval with the same source permissions and independent labels. Select infrastructure from measured quality, latency, operability and cost. Require a separate authorization and human confirmation design for any future action that changes external systems.
+4. Repeat the lexical, semantic and combined benchmark on held-out employee questions with the same source permissions and independent labels. Select infrastructure from measured quality, latency, operability and cost. Require a separate authorization and human confirmation design for any future action that changes external systems.
 
 This is an engineering synthesis of public sources. The comparison article comes from a vendor. The Ramp page exposed its title and indexed excerpts during review. The design decisions and ordering above are specific to this project.

@@ -1,5 +1,6 @@
 """Exercise the packaged AI Brain backend on the six public examples, offline."""
 
+import argparse
 import http.client
 import json
 import os
@@ -46,7 +47,7 @@ class Local(http.client.HTTPConnection):
         self.sock.connect(self.host)
 
 
-def run(binary, root):
+def run(binary, root, encoder_socket=None, selector=None):
     cases = json.loads(
         (HERE.parent / "docs/examples.js")
         .read_text()
@@ -88,7 +89,12 @@ def run(binary, root):
             client.close()
 
     def ask(question, reader="reader", **opts):
-        return call(reader, "POST", "research", dict(question=question, **opts))
+        if encoder_socket:
+            opts["mode"] = mode
+        response = call(reader, "POST", "research", dict(question=question, **opts))
+        if encoder_socket and response["status"] == "evidence":
+            assert response["retrieval"] == mode
+        return response
 
     def approve(key, question, answer):
         memory = call(
@@ -99,7 +105,8 @@ def run(binary, root):
         )
         call("owner", "PUT", "memories/" + memory["id"], dict(state="approved", revision=1))
 
-    proc = subprocess.Popen([*argv, "-socket", sock, "serve"], stdout=subprocess.DEVNULL)
+    extra = ["-semantic-socket", str(encoder_socket)] if encoder_socket else []
+    proc = subprocess.Popen([*argv, "-socket", sock, *extra, "serve"], stdout=subprocess.DEVNULL)
     try:
         for _ in range(200):
             if Path(sock).is_socket():
@@ -127,48 +134,144 @@ def run(binary, root):
             sources[area] = call("owner", "PUT", f"spaces/{area}/sources/wiki/current", record)[
                 "id"
             ]
-            approve(sources[area], ex["question"], doc["answer"])
 
-        results = []
+        def select(question, mode, target=None):
+            # Exercise the real CLI, including the post-selection snapshot check.
+            # Score abstentions and malformed responses separately.
+            proc = subprocess.run(
+                [
+                    binary,
+                    "-socket",
+                    sock,
+                    "-retrieval",
+                    mode,
+                    "-model",
+                    selector,
+                    "research",
+                    question,
+                ],
+                text=True,
+                input=keys["reader"] + "\n",
+                capture_output=True,
+                timeout=90,
+            )
+            if proc.returncode:
+                return {
+                    "question": question,
+                    "status": "error",
+                    "selected": [],
+                    "intended_first": False,
+                }
+            result = json.loads(proc.stdout)
+            assert "answer" not in result
+            allowed = {
+                (c["source"], c["revision"], c["passage"], c["excerpt"]): c["space"]
+                for c in result["evidence"]
+            }
+            chosen = [
+                allowed[(h["source"], h["revision"], h["passage"], h["text"])]
+                for h in result.get("highlights", [])
+            ]
+            return {
+                "question": question,
+                "status": result["status"],
+                "selected": chosen,
+                "intended_first": bool(chosen and chosen[0] == target),
+            }
+
+        def measure(with_reviews):
+            results = []
+            for ex in cases:
+                area = ex["area"]
+                doc = ex["sources"][0]
+                for label, question in zip(
+                    ("original", "paraphrase", "spanish"), (ex["question"], *QUESTIONS[area])
+                ):
+                    res = ask(question)
+                    hits = res["evidence"]
+                    correct = bool(
+                        hits
+                        and hits[0]["source"] == sources[area]
+                        and hits[0]["revision"] == 1
+                        and hits[0]["passage"] == 1
+                        and hits[0]["excerpt"] == doc["body"]
+                    )
+                    found = any(
+                        hit["source"] == sources[area]
+                        and hit["revision"] == 1
+                        and hit["passage"] == 1
+                        and hit["excerpt"] == doc["body"]
+                        for hit in hits
+                    )
+                    approved = (
+                        res["status"] == "reviewed" and correct and res["answer"] == doc["answer"]
+                    )
+                    if label == "original" and with_reviews:
+                        assert approved
+                    else:
+                        assert "answer" not in res
+                    results.append(
+                        dict(
+                            team=area,
+                            variant=label,
+                            question=question,
+                            status=res["status"],
+                            first_source=hits[0]["space"] if hits else None,
+                            first_similarity=hits[0].get("similarity") if hits else None,
+                            intended_first=correct,
+                            intended_in_results=found,
+                            reviewed=approved,
+                        )
+                    )
+
+            # Observe retrieval quality separately. Shared words can tie, so never
+            # assert a particular first result for a paraphrase.
+            summary = {}
+            for group in ("original", "paraphrase", "spanish"):
+                rows = [row for row in results if row["variant"] == group]
+                summary[group] = {
+                    "questions": len(rows),
+                    "intended_first": sum(row["intended_first"] for row in rows),
+                    "intended_in_results": sum(row["intended_in_results"] for row in rows),
+                    "reviewed": sum(row["reviewed"] for row in rows),
+                }
+            return {"summary": summary, "rows": results}
+
+        modes = ("lexical", "semantic", "hybrid") if encoder_socket else ("lexical",)
+        raw, reviewed, negatives = {}, {}, {}
+        if encoder_socket:
+            for mode in modes:
+                raw[mode] = measure(False)
+                # These controls share some vocabulary but have no supporting answer.
+                negatives[mode] = []
+                for q in (
+                    "How much does a Nimbus subscription cost?",
+                    "How many paid holidays do new hires get?",
+                    "¿Cuánto cuesta la formación de Atlas?",
+                    "What is the office Wi-Fi password?",
+                ):
+                    item = ask(q)
+                    assert "answer" not in item
+                    negatives[mode].append(dict(question=q, status=item["status"]))
+        selections = {}
+        if selector:
+            for mode in ("lexical", "hybrid"):
+                rows = [select(row["question"], mode, row["team"]) for row in raw[mode]["rows"]]
+                controls = [select(row["question"], mode) for row in negatives[mode]]
+                selections[mode] = {
+                    "rows": rows,
+                    "controls": controls,
+                    "intended_first": sum(x["intended_first"] for x in rows),
+                    "abstentions": sum(x["status"] == "insufficient" for x in rows),
+                    "control_abstentions": sum(x["status"] == "insufficient" for x in controls),
+                    "errors": sum(x["status"] == "error" for x in rows + controls),
+                }
         for ex in cases:
             area = ex["area"]
-            doc = ex["sources"][0]
-            for label, question in zip(
-                ("original", "paraphrase", "spanish"), (ex["question"], *QUESTIONS[area])
-            ):
-                res = ask(question)
-                hits = res["evidence"]
-                correct = bool(
-                    hits
-                    and hits[0]["source"] == sources[area]
-                    and hits[0]["excerpt"] == doc["body"]
-                )
-                found = any(
-                    hit["source"] == sources[area]
-                    and hit["revision"] == 1
-                    and hit["passage"] == 1
-                    and hit["excerpt"] == doc["body"]
-                    for hit in hits
-                )
-                approved = (
-                    res["status"] == "reviewed" and correct and res["answer"] == doc["answer"]
-                )
-                if label == "original":
-                    assert approved
-                else:
-                    assert "answer" not in res
-                results.append(
-                    dict(
-                        team=area,
-                        variant=label,
-                        question=question,
-                        status=res["status"],
-                        first_source=hits[0]["space"] if hits else None,
-                        intended_first=correct,
-                        intended_in_results=found,
-                        reviewed=approved,
-                    )
-                )
+            approve(sources[area], ex["question"], ex["sources"][0]["answer"])
+        for mode in modes:
+            reviewed[mode] = measure(True)
+        results = reviewed["lexical"]["rows"]
 
         for ex in cases:
             area = ex["area"]
@@ -176,19 +279,20 @@ def run(binary, root):
             for question in QUESTIONS[area]:
                 approve(sources[area], question, doc["answer"])
         expected = {ex["area"]: ex["sources"][0]["answer"] for ex in cases}
-        for row in results:
-            area = row["team"]
-            question = row["question"]
-            res = ask(question)
-            assert res["status"] == "reviewed" and res["evidence"][0]["source"] == sources[area]
-            assert res["answer"] == expected[area]
-            assert res["evidence"][0]["reviewer"] == "owner"
-            outside = ask(question, reader="outside")
-            assert (
-                outside["status"] == "insufficient"
-                and not outside["evidence"]
-                and "answer" not in outside
-            )
+        for mode in modes:
+            for row in results:
+                area = row["team"]
+                question = row["question"]
+                res = ask(question)
+                assert res["status"] == "reviewed" and res["evidence"][0]["source"] == sources[area]
+                assert res["answer"] == expected[area]
+                assert res["evidence"][0]["reviewer"] == "owner"
+                outside = ask(question, reader="outside")
+                assert (
+                    outside["status"] == "insufficient"
+                    and not outside["evidence"]
+                    and "answer" not in outside
+                )
         for area in QUESTIONS:
             call(
                 "owner",
@@ -196,20 +300,27 @@ def run(binary, root):
                 f"spaces/{area}/sources/wiki/current",
                 dict(revision=2, withdraw=True),
             )
-        for row in results:
-            res = ask(row["question"])
-            assert res["status"] == "insufficient" and not res["evidence"] and "answer" not in res
-        # Observe retrieval quality separately. Shared words can tie, so never
-        # assert a particular first result for a paraphrase.
-        summary = {}
-        for group in ("original", "paraphrase", "spanish"):
-            rows = [row for row in results if row["variant"] == group]
-            summary[group] = {
-                "questions": len(rows),
-                "intended_first": sum(row["intended_first"] for row in rows),
-                "intended_in_results": sum(row["intended_in_results"] for row in rows),
-                "reviewed": sum(row["reviewed"] for row in rows),
+        for mode in modes:
+            for row in results:
+                res = ask(row["question"])
+                assert (
+                    res["status"] == "insufficient" and not res["evidence"] and "answer" not in res
+                )
+        if encoder_socket:
+            return {
+                "model": "minilm-multi-e8f8c211-mean128-v1",
+                "selector_model": selector,
+                "selection": selections,
+                "no_reviews": raw,
+                "before_variant_review": reviewed,
+                "negative_controls": negatives,
+                "checks_per_mode": {
+                    "reviewed_after_explicit_review": len(results),
+                    "outside_team_empty": len(results),
+                    "withdrawn_empty": len(results),
+                },
             }
+        summary = reviewed["lexical"]["summary"]
         return {
             "summary": summary,
             "before_variant_review": results,
@@ -223,10 +334,16 @@ def run(binary, root):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        sys.exit("Usage: python3 test/question_check.py ./ai-brain")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("binary", type=Path)
+    parser.add_argument("--semantic-socket", type=Path)
+    parser.add_argument("--selector", help="Optional installed local Ollama chat model")
+    args = parser.parse_args()
+    if args.selector and not args.semantic_socket:
+        parser.error("--selector requires --semantic-socket")
     if not __debug__:
         sys.exit("Run without -O so assertions are active")
     os.umask(0o077)
     with tempfile.TemporaryDirectory() as d:
-        print(json.dumps(run(Path(sys.argv[1]).resolve(), Path(d)), indent=2, ensure_ascii=False))
+        report = run(args.binary.resolve(), Path(d), args.semantic_socket, args.selector)
+        print(json.dumps(report, indent=2, ensure_ascii=False))

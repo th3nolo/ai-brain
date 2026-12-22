@@ -8,11 +8,12 @@ Send UTF-8 JSON objects with `Content-Type: application/json`. Use lowercase ASC
 
 ## Company research
 
-A Support integration publishes a policy once and answers each request with the reader’s identity. The [runnable example](BRAIN.md#try-it-with-a-clean-workspace) creates the team, posts the policy and reviews the answer. The [request reference](BRAIN.md#research-contract) lists all eight operations, limits and required roles.
+A Support integration publishes a policy once and answers each request with the reader’s identity. The [runnable example](BRAIN.md#try-it-with-a-clean-workspace) creates the team, posts the policy and reviews the answer. The [request reference](BRAIN.md#research-contract) lists all nine operations, limits and required roles.
 
 | Step | Endpoint | Client behavior |
 | --- | --- | --- |
 | Discover | `GET /v1/brain/spaces` | Offer the reader only spaces in the response. Check `truncated`. |
+| Check import state | `GET /v1/brain/spaces/{space}/imports/{origin}` | The steward checks the team and up to 100 external IDs and revisions for a `sync-` origin. |
 | Publish | `PUT /v1/brain/spaces/{space}/sources/{origin}/{external}` | A steward sends the current revision or withdrawal. Only publish if every member of the space may read the source. |
 | Ask | `POST /v1/brain/research` | Use the reader’s token. Show the status, passages and source revisions. |
 | Verify | `GET /v1/brain/sources/{id}` | Compare the current revision with the citation before displaying more context. |
@@ -24,6 +25,8 @@ Example request body for `POST /v1/brain/research` after the policy is published
 ```json
 {"question":"How long is the Nimbus refund window?","space":"support","kind":"document","limit":5}
 ```
+
+Set `mode` to `lexical`, `semantic` or `hybrid` to select retrieval. The default is hybrid when a worker is configured and lexical otherwise. See [setup, scoring and errors](MULTILINGUAL.md#retrieval-behavior).
 
 Preserve the distinction between `evidence` and a human-approved `reviewed` answer. For `clarify`, show competing claims or indicate additional results. For `insufficient`, ask for more context without hinting at hidden sources. A request with `if_snapshot` must repeat the question and filters. On a 409, discard the prior selection and fetch a fresh result. Never cache a response across readers. See [reading results](BRAIN.md#reading-results).
 
