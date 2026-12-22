@@ -53,6 +53,10 @@ type queryInput struct {
 	RequireVerified       bool `json:"require_verified"`
 }
 
+func (in queryInput) hasProposal() bool {
+	return in.Proposal != "" || in.Revision != "" || in.ReviewVersion != 0
+}
+
 func (in queryInput) resolve() (plan, string, error) {
 	if in.Metric == "" {
 		if (in.SQL == "") == (in.Question == "") || in.Group != "" || in.From != "" || in.To != "" || in.Kind != "" || in.Limit != nil {
@@ -71,21 +75,19 @@ func (in queryInput) resolve() (plan, string, error) {
 	if in.Kind != "" && !slices.Contains([]string{"file", "project", "chat"}, in.Kind) {
 		return plan{}, "", invalid
 	}
-	for _, m := range metrics {
-		if m.ID != in.Metric {
-			continue
-		}
-		p := plan{dataset: m.Dataset, metric: m.syntax, group: in.Group, kind: in.Kind, limit: 100, from: in.From, to: in.To}
-		if in.Limit != nil {
-			if *in.Limit < 1 || *in.Limit > 100 {
-				return plan{}, "", invalid
-			}
-			p.limit = *in.Limit
-		}
-		p, err := p.validateDates()
-		return p, "metric", err
+	m, ok := metricByID(in.Metric)
+	if !ok {
+		return plan{}, "", invalid
 	}
-	return plan{}, "", invalid
+	p := plan{dataset: m.Dataset, metric: m.syntax, group: in.Group, kind: in.Kind, limit: 100, from: in.From, to: in.To}
+	if in.Limit != nil {
+		if *in.Limit < 1 || *in.Limit > 100 {
+			return plan{}, "", invalid
+		}
+		p.limit = *in.Limit
+	}
+	p, err := p.validateDates()
+	return p, "metric", err
 }
 
 var unverified = failure{409, "current scope lacks fresh reconciled data for this period"}
@@ -211,7 +213,7 @@ func queryFeedback(r *request) (any, error) {
 	}
 	var contribution any
 	if input.Contribute {
-		if !shareableCorrection(original, input.Corrected) {
+		if _, _, ok := correctionPlans(original, input.Corrected); !ok {
 			return nil, invalid
 		}
 		contribution = correctionGeneration(id)

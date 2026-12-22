@@ -4,6 +4,7 @@ import (
 	"errors"
 	"math"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -60,8 +61,7 @@ func (a analyst) suggest(question, model string) (any, error) {
 	}
 	best, second := -2.0, -2.0
 	var pick candidate
-	for start := 0; start < len(options.Items); start += 12 {
-		batch := options.Items[start:min(start+12, len(options.Items))]
+	for batch := range slices.Chunk(options.Items, 12) {
 		texts := []string{question}
 		for _, item := range batch {
 			texts = append(texts, item.Text)

@@ -1,8 +1,8 @@
 package main
 
 import (
-	"crypto/rand"
-	"encoding/hex"
+	"database/sql"
+	"errors"
 	"strings"
 )
 
@@ -15,6 +15,12 @@ type learning struct {
 	ID         string `json:"id"`
 	SQL        string `json:"sql"`
 	State      string `json:"state"`
+}
+
+func learningSlots(r *request, b bundle) (int, error) {
+	var count int
+	err := r.tx.QueryRowContext(r.Context(), "SELECT count(*) FROM learnings WHERE domain=?", b.ID).Scan(&count)
+	return learningLimit - count, err
 }
 
 // Nomination copies only a controlled interpretation. The contributor's
@@ -36,17 +42,14 @@ func nominate(r *request) (any, error) {
 	if _, err = authorizePlan(r, p, false); err != nil {
 		return nil, err
 	}
-	// Bound the steward's review list, including already approved entries.
-	var count int
-	if err := r.tx.QueryRowContext(r.Context(), "SELECT count(*) FROM learnings WHERE domain=?", b.ID).Scan(&count); err != nil {
+	slots, err := learningSlots(r, b)
+	if err != nil {
 		return nil, err
 	}
-	if count >= learningLimit {
+	if slots <= 0 {
 		return nil, failure{409, "domain learning limit reached"}
 	}
-	var key [16]byte
-	rand.Read(key[:])
-	item := learning{ID: hex.EncodeToString(key[:]), SQL: p.String(), State: "pending"}
+	item := learning{ID: newID(), SQL: p.String(), State: "pending"}
 	result, err := r.tx.ExecContext(r.Context(), `INSERT INTO learnings(id,domain,revision,review_version,statement,state)
  VALUES(?,?,?,?,?,'pending') ON CONFLICT DO NOTHING`, item.ID, b.ID, b.Revision, b.ReviewVersion, item.SQL)
 	if err != nil {
@@ -63,26 +66,14 @@ func nominate(r *request) (any, error) {
 }
 
 func stewardBundle(r *request) (bundle, error) {
-	if !r.admin {
-		return bundle{}, forbidden
+	v, err := stewardReview(r)
+	if err != nil {
+		return bundle{}, err
 	}
-	for _, d := range domains {
-		if d.ID != r.PathValue("domain") {
-			continue
-		}
-		v, err := inspectDomain(r, d, false)
-		if err != nil {
-			return bundle{}, err
-		}
-		if v.Steward != r.user {
-			return bundle{}, forbidden
-		}
-		if v.Status != "active" {
-			return bundle{}, needsReview
-		}
-		return v.Bundle, nil
+	if v.Status != "active" {
+		return bundle{}, needsReview
 	}
-	return bundle{}, missing
+	return v.Bundle, nil
 }
 
 func listLearnings(r *request) (any, error) {
@@ -90,10 +81,7 @@ func listLearnings(r *request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return reviewQueue(r, b)
-}
 
-func reviewQueue(r *request, b bundle) ([]learning, error) {
 	rows, err := r.tx.QueryContext(r.Context(), `SELECT id,statement,state FROM learnings
  WHERE domain=? AND revision=? AND review_version=? ORDER BY state DESC,id`, b.ID, b.Revision, b.ReviewVersion)
 	if err != nil {
@@ -116,6 +104,31 @@ func reviewQueue(r *request, b bundle) ([]learning, error) {
 	return append(items, proposals...), err
 }
 
+// Stored nominations and withdrawals need one lookup. Recompute live
+// support only for a pending collective decision, in this transaction.
+func decisionItem(r *request, b bundle, id string) (learning, error) {
+	item := learning{ID: id, Collective: strings.HasPrefix(id, "collective-")}
+	err := r.tx.QueryRowContext(r.Context(), `SELECT statement,state FROM learnings
+ WHERE id=? AND domain=? AND revision=? AND review_version=?`, id, b.ID, b.Revision, b.ReviewVersion).Scan(&item.SQL, &item.State)
+	if !item.Collective || !errors.Is(err, sql.ErrNoRows) {
+		return item, err
+	}
+	slots, err := learningSlots(r, b)
+	if err != nil {
+		return learning{}, err
+	}
+	items, err := collective(r, b, slots)
+	if err != nil {
+		return learning{}, err
+	}
+	for _, candidate := range items {
+		if candidate.ID == id {
+			return candidate, nil
+		}
+	}
+	return learning{}, missing
+}
+
 // IDs name immutable candidates. Rejection and withdrawal retire that ID.
 // A replacement always needs a new decision.
 func decideLearning(r *request) (any, error) {
@@ -128,19 +141,9 @@ func decideLearning(r *request) (any, error) {
 		return nil, invalid
 	}
 	id := r.PathValue("learning")
-	items, err := reviewQueue(r, b)
+	item, err := decisionItem(r, b, id)
 	if err != nil {
 		return nil, err
-	}
-	var item learning
-	for _, candidate := range items {
-		if candidate.ID == id {
-			item = candidate
-			break
-		}
-	}
-	if item.ID == "" {
-		return nil, missing
 	}
 	switch input.Decision {
 	case "approve":

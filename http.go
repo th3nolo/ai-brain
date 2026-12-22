@@ -36,10 +36,11 @@ var (
 
 type request struct {
 	*http.Request
-	tx    *sql.Tx
-	user  string
-	admin bool
-	body  []byte
+	tx     *sql.Tx
+	user   string
+	admin  bool
+	body   []byte
+	secret []byte // Lazy memory key, scoped to this transaction.
 }
 type endpoint func(*request) (any, error)
 

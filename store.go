@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -117,6 +118,12 @@ func openDB(path string) (*sql.DB, error) {
 	return db, nil
 }
 
+// Append in user_version order. Each script sets its own version.
+var migrations = [...]string{
+	schema, analyticsSchema, securitySchema, dimensionsSchema, contextSchema,
+	memorySchema, semanticSchema, feedbackSchema, collectiveSchema,
+}
+
 func migrate(db *sql.DB) error {
 	tx, err := db.Begin()
 	if err != nil {
@@ -127,75 +134,24 @@ func migrate(db *sql.DB) error {
 	if err = tx.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
-	switch version {
-	case 0:
-		if _, err = tx.Exec(schema); err != nil {
-			return err
-		}
-		fallthrough
-	case 1:
-		if _, err = tx.Exec(analyticsSchema); err != nil {
-			return err
-		}
-		fallthrough
-	case 2:
-		if _, err = tx.Exec(securitySchema); err != nil {
-			return err
-		}
-		if err = audit(tx, "@operator", "schema.upgrade", "3", map[string]int{"from": version}); err != nil {
-			return err
-		}
-		fallthrough
-	case 3:
-		if _, err = tx.Exec(dimensionsSchema); err != nil {
-			return err
-		}
-		if err = audit(tx, "@operator", "schema.upgrade", "4", map[string]int{"from": 3}); err != nil {
-			return err
-		}
-		fallthrough
-	case 4:
-		if _, err = tx.Exec(contextSchema); err != nil {
-			return err
-		}
-		if err = audit(tx, "@operator", "schema.upgrade", "5", map[string]int{"from": 4}); err != nil {
-			return err
-		}
-		fallthrough
-	case 5:
-		if _, err = tx.Exec(memorySchema); err != nil {
-			return err
-		}
-		if err = audit(tx, "@operator", "schema.upgrade", "6", map[string]int{"from": 5}); err != nil {
-			return err
-		}
-		fallthrough
-	case 6:
-		if _, err = tx.Exec(semanticSchema); err != nil {
-			return err
-		}
-		if err = audit(tx, "@operator", "schema.upgrade", "7", map[string]int{"from": 6}); err != nil {
-			return err
-		}
-		fallthrough
-	case 7:
-		if _, err = tx.Exec(feedbackSchema); err != nil {
-			return err
-		}
-		if err = audit(tx, "@operator", "schema.upgrade", "8", map[string]int{"from": 7}); err != nil {
-			return err
-		}
-		fallthrough
-	case 8:
-		if _, err = tx.Exec(collectiveSchema); err != nil {
-			return err
-		}
-		if err = audit(tx, "@operator", "schema.upgrade", "9", map[string]int{"from": 8}); err != nil {
-			return err
-		}
-	case 9:
-	default:
+	if version < 0 || version > len(migrations) {
 		return fmt.Errorf("unsupported database version %d", version)
+	}
+	for i := version; i < len(migrations); i++ {
+		if _, err = tx.Exec(migrations[i]); err != nil {
+			return fmt.Errorf("upgrade to v%d: %w", i+1, err)
+		}
+		// Upgrade events began at v3, which recorded the original database version.
+		if i < 2 {
+			continue
+		}
+		from := i
+		if i == 2 {
+			from = version
+		}
+		if err = audit(tx, "@operator", "schema.upgrade", strconv.Itoa(i+1), map[string]int{"from": from}); err != nil {
+			return err
+		}
 	}
 	// Do not accept new writes if a required policy object is missing.
 	var objects int
@@ -209,6 +165,12 @@ func migrate(db *sql.DB) error {
 		return errors.New("incomplete enforcement schema")
 	}
 	return tx.Commit()
+}
+
+func newID() string {
+	var raw [16]byte
+	rand.Read(raw[:])
+	return hex.EncodeToString(raw[:])
 }
 
 func audit(tx *sql.Tx, actor, action, target string, detail any) error {
@@ -236,16 +198,18 @@ func manage(db *sql.DB, args []string, ttl time.Duration) (string, error) {
 		return "", err
 	}
 	defer tx.Rollback()
-	var raw [32]byte
-	rand.Read(raw[:])
-	token := hex.EncodeToString(raw[:])
-	digest := sha256.Sum256([]byte(token))
+	var token string
+	var key []byte
 	var expiry int64
-	if op == "add" || op == "add-admin" || op == "rotate" || op == "enable" {
-		expiry = time.Now().Add(ttl).Unix()
-	}
 	var detail any
-	if expiry > 0 {
+	switch op {
+	case "add", "add-admin", "rotate", "enable":
+		var raw [32]byte
+		rand.Read(raw[:])
+		token = hex.EncodeToString(raw[:])
+		digest := sha256.Sum256([]byte(token))
+		key = digest[:]
+		expiry = time.Now().Add(ttl).Unix()
 		detail = map[string]int64{"expires_at": expiry}
 	}
 	switch op {
@@ -253,15 +217,10 @@ func manage(db *sql.DB, args []string, ttl time.Duration) (string, error) {
 		if len(args) != 3 || !validEmail(args[2]) {
 			return "", errors.New(usage)
 		}
-		_, err = tx.Exec("INSERT INTO people(id,email,admin,digest,token_expires) VALUES(?,?,?,?,?)", id, strings.ToLower(args[2]), op == "add-admin", digest[:], expiry)
+		_, err = tx.Exec("INSERT INTO people(id,email,admin,digest,token_expires) VALUES(?,?,?,?,?)", id, strings.ToLower(args[2]), op == "add-admin", key, expiry)
 	case "rotate", "disable", "enable":
 		if len(args) != 2 {
 			return "", errors.New(usage)
-		}
-		key := digest[:]
-		if op == "disable" {
-			token = ""
-			key = nil
 		}
 		var res sql.Result
 		res, err = tx.Exec("UPDATE people SET digest=?,token_expires=? WHERE id=? AND (digest IS NULL)=?", key, expiry, id, op == "enable")
@@ -275,7 +234,6 @@ func manage(db *sql.DB, args []string, ttl time.Duration) (string, error) {
 			return "", errors.New("team member limit is 2000")
 		}
 		detail = args[2:]
-		token = ""
 		if _, err = tx.Exec("DELETE FROM teams WHERE team=?", id); err != nil {
 			return "", err
 		}

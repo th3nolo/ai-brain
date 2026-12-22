@@ -8,13 +8,13 @@ import (
 
 // Collective evidence can describe a calculation, never a dated slice or
 // an identifier. Both plans must also pass the active bundle at review.
-func shareableCorrection(before, after string) bool {
+func correctionPlans(before, after string) (plan, plan, bool) {
 	a, err := parseSQL(before)
 	if err != nil || a.from != "" || a.group == "owner_email" {
-		return false
+		return plan{}, plan{}, false
 	}
 	b, err := parseSQL(after)
-	return err == nil && b.from == "" && b.group != "owner_email" && a != b &&
+	return a, b, err == nil && b.from == "" && b.group != "owner_email" && a != b &&
 		a.dataset == b.dataset && a.metric == b.metric
 }
 
@@ -34,7 +34,7 @@ func collective(r *request, b bundle, slots int) ([]learning, error) {
  JOIN people p ON p.id=m.actor AND p.digest IS NOT NULL
  JOIN dataset_grants g ON g.person=m.actor AND g.dataset=? AND g.expires>unixepoch()
  WHERE m.domain=? AND m.revision=? AND m.review_version=? AND m.dismissed=0
- AND m.created>unixepoch()-2592000 AND m.created<=unixepoch()
+ AND m.created>unixepoch('now','-30 days') AND m.created<=unixepoch()
  AND NOT EXISTS (SELECT 1 FROM learnings l WHERE l.domain=m.domain AND l.revision=m.revision
  AND l.review_version=m.review_version AND l.statement=m.statement)
  GROUP BY previous,m.statement,f.reason
@@ -58,12 +58,11 @@ func collective(r *request, b bundle, slots int) ([]learning, error) {
 		if err := rows.Scan(&item.Previous, &item.SQL, &item.Reason); err != nil {
 			return nil, err
 		}
-		if seen[item.SQL] || !shareableCorrection(item.Previous, item.SQL) {
+		if seen[item.SQL] {
 			continue
 		}
-		before, _ := parseSQL(item.Previous)
-		after, _ := parseSQL(item.SQL)
-		if !b.allows(before) || !b.allows(after) {
+		before, after, ok := correctionPlans(item.Previous, item.SQL)
+		if !ok || !b.allows(before) || !b.allows(after) {
 			continue
 		}
 		seen[item.SQL] = true

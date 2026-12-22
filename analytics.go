@@ -1,8 +1,6 @@
 package main
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"regexp"
 	"slices"
 	"strconv"
@@ -73,10 +71,11 @@ func parseQuestion(question string) (plan, error) {
 	if len(question) > 512 {
 		return plan{}, invalid
 	}
-	if ambiguousQuestion.MatchString(normalize(question)) {
+	text := normalize(question)
+	if ambiguousQuestion.MatchString(text) {
 		return plan{}, clarify
 	}
-	m := questionSyntax.FindStringSubmatch(normalize(question))
+	m := questionSyntax.FindStringSubmatch(text)
 	if m == nil {
 		return plan{}, unsupportedQuestion
 	}
@@ -189,9 +188,6 @@ func runPlan(r *request, p plan, opts execution) (any, error) {
 		return nil, failure{409, "metric definition changed, review and recreate the report"}
 	}
 	result := queryResult{SQL: p.String(), Version: a.Version, Rows: []queryRow{}}
-	var key [16]byte
-	rand.Read(key[:])
-	result.QueryID = hex.EncodeToString(key[:])
 	route := opts.origin
 	if strings.HasPrefix(route, "report/") {
 		route = "report"
@@ -204,11 +200,48 @@ func runPlan(r *request, p plan, opts execution) (any, error) {
 		}
 	}
 	result.Provenance = provenance{Domain: domainID, Route: route, Guidance: opts.guidance, Metric: m, Steward: a.Steward, Grain: d.Description, Lineage: d.Lineage, Source: "semantic"}
+	if err := p.aggregate(r, a, opts, &result); err != nil {
+		return nil, err
+	}
+	// A long query must not return data under an expired grant.
+	if err = p.quality(r, &result.Provenance, time.Now().Unix()); err != nil {
+		return nil, err
+	}
+	result.AsOf = time.Now().Unix()
+	if a.Expires <= result.AsOf {
+		return nil, forbidden
+	}
+	if opts.strict && !result.Provenance.verified() {
+		return nil, unverified
+	}
+	if opts.preview {
+		out := map[string]any{"sql": result.SQL, "max_input_rows": maxInputRows, "version": a.Version, "provenance": result.Provenance, "redacted": result.Redacted}
+		return out, audit(r.tx, r.user, "analytics.preview", p.dataset, map[string]any{"domain": domainID, "route": route, "metric": m.ID})
+	}
+	result.QueryID = newID()
+	if route == "proposal" || route == "embedding" {
+		opts.guidance.Generation = result.QueryID
+		if err := remember(r, domainID, result.SQL, opts.guidance); err != nil {
+			return nil, err
+		}
+	}
+	err = audit(r.tx, r.user, "analytics.query", p.dataset, map[string]any{
+		"route": route, "domain": domainID, "guidance": opts.guidance,
+		"query_id": result.QueryID, "metric": m.ID, "metric_version": m.Version, "quality": result.Provenance.Quality, "require_verified": opts.strict,
+		"sql": result.SQL, "version": a.Version, "raw_pii": opts.raw, "origin": opts.origin,
+	})
+	return result, err
+}
+
+// Build one authorized relation for the input budget and aggregation.
+// A preview stops after the budget check and never reads result rows.
+func (p plan) aggregate(r *request, a authorization, opts execution, result *queryResult) error {
+	d, m := a.dataset, a.metric
 	group := "''"
 	if p.group != "" {
 		c, ok := d.field(p.group)
 		if !ok {
-			return nil, forbidden
+			return forbidden
 		}
 		group = c.expr
 		if c.Sensitive && !opts.raw {
@@ -241,24 +274,14 @@ func runPlan(r *request, p plan, opts execution) (any, error) {
 	// Bound authorized input cardinality before aggregation. Both paths use
 	// the same filtered relation in the same snapshot. No row counts are exposed.
 	var over bool
-	if err = r.tx.QueryRowContext(r.Context(), "SELECT EXISTS(SELECT 1"+stmt+" LIMIT 1 OFFSET ?)", append(args, maxInputRows)...).Scan(&over); err != nil {
-		return nil, err
+	if err := r.tx.QueryRowContext(r.Context(), "SELECT EXISTS(SELECT 1"+stmt+" LIMIT 1 OFFSET ?)", append(args, maxInputRows)...).Scan(&over); err != nil {
+		return err
 	}
 	if over {
-		return nil, tooManyFacts
+		return tooManyFacts
 	}
 	if opts.preview {
-		if err = p.quality(r, &result.Provenance, time.Now().Unix()); err != nil {
-			return nil, err
-		}
-		if a.Expires <= time.Now().Unix() {
-			return nil, forbidden
-		}
-		if opts.strict && !result.Provenance.verified() {
-			return nil, unverified
-		}
-		out := map[string]any{"sql": result.SQL, "max_input_rows": maxInputRows, "version": a.Version, "provenance": result.Provenance, "redacted": result.Redacted}
-		return out, audit(r.tx, r.user, "analytics.preview", p.dataset, map[string]any{"domain": domainID, "route": route, "metric": m.ID})
+		return nil
 	}
 	stmt = "SELECT " + group + "," + m.expr + stmt
 	if p.group != "" {
@@ -267,46 +290,21 @@ func runPlan(r *request, p plan, opts execution) (any, error) {
 	stmt += " LIMIT ?"
 	rows, err := r.tx.QueryContext(r.Context(), stmt, append(args, p.limit+1)...)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var item queryRow
 		if err = rows.Scan(&item.Group, &item.Value); err != nil {
-			return nil, err
+			return err
 		}
 		if len(result.Rows) == p.limit {
 			result.Truncated = true
-			continue
+			break
 		}
 		result.Rows = append(result.Rows, item)
 	}
-	if err = rows.Err(); err != nil {
-		return nil, err
-	}
-	// A long query must not return data under an expired grant.
-	if err = p.quality(r, &result.Provenance, time.Now().Unix()); err != nil {
-		return nil, err
-	}
-	if opts.strict && !result.Provenance.verified() {
-		return nil, unverified
-	}
-	result.AsOf = time.Now().Unix()
-	if a.Expires <= result.AsOf {
-		return nil, forbidden
-	}
-	if route == "proposal" || route == "embedding" {
-		opts.guidance.Generation = result.QueryID
-		if err := remember(r, domainID, result.SQL, opts.guidance); err != nil {
-			return nil, err
-		}
-	}
-	err = audit(r.tx, r.user, "analytics.query", p.dataset, map[string]any{
-		"route": route, "domain": domainID, "guidance": opts.guidance,
-		"query_id": result.QueryID, "metric": m.ID, "metric_version": m.Version, "quality": result.Provenance.Quality, "require_verified": opts.strict,
-		"sql": result.SQL, "version": a.Version, "raw_pii": opts.raw, "origin": opts.origin,
-	})
-	return result, err
+	return rows.Err()
 }
 
 func queryAnalytics(r *request) (any, error) { return analyze(r, false) }
@@ -324,7 +322,7 @@ func analyze(r *request, preview bool) (any, error) {
 		if err == nil {
 			opts.origin = opts.guidance.Method
 		}
-	} else if input.Match != "" || input.Proposal != "" || input.Revision != "" || input.ReviewVersion != 0 {
+	} else if input.Match != "" || input.hasProposal() {
 		return nil, invalid
 	}
 	if err != nil {
@@ -356,13 +354,12 @@ func saveReport(r *request) (any, error) {
 	if err = r.tx.QueryRowContext(r.Context(), "SELECT 1 FROM teams WHERE person=? AND team=?", r.user, input.Team).Scan(&one); err != nil {
 		return nil, err
 	}
-	var key [16]byte
-	rand.Read(key[:])
-	id := hex.EncodeToString(key[:])
-	if _, err = r.tx.ExecContext(r.Context(), "INSERT INTO reports(id,owner,team,statement,metric_version,require_verified) VALUES(?,?,?,?,?,?)", id, r.user, input.Team, p.String(), a.metric.Version, input.RequireVerified); err != nil {
+	id := newID()
+	statement := p.String()
+	if _, err = r.tx.ExecContext(r.Context(), "INSERT INTO reports(id,owner,team,statement,metric_version,require_verified) VALUES(?,?,?,?,?,?)", id, r.user, input.Team, statement, a.metric.Version, input.RequireVerified); err != nil {
 		return nil, err
 	}
-	err = audit(r.tx, r.user, "analytics.save", id, map[string]any{"team": input.Team, "sql": p.String(), "require_verified": input.RequireVerified})
+	err = audit(r.tx, r.user, "analytics.save", id, map[string]any{"team": input.Team, "sql": statement, "require_verified": input.RequireVerified})
 	return map[string]string{"id": id}, err
 }
 

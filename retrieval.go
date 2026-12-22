@@ -100,6 +100,8 @@ func authorizedChoices(r *request, q string) (choices, error) {
 	return out, nil
 }
 
+const maxDomainChoices = 32
+
 var explicitDate = regexp.MustCompile(dayPattern)
 
 func (out *choices) addDomain(r *request, q string, key []byte, b bundle) error {
@@ -107,18 +109,19 @@ func (out *choices) addDomain(r *request, q string, key []byte, b bundle) error 
 	fingerprint := questionFingerprint(key, r.user, q)
 	var rejected string
 	if err := r.tx.QueryRowContext(r.Context(), `SELECT coalesce((SELECT statement FROM question_memory
- WHERE actor=? AND fingerprint=? AND dismissed=1 AND domain=? AND revision=? AND review_version=? AND created>unixepoch()-2592000),'')`,
+ WHERE actor=? AND fingerprint=? AND dismissed=1 AND domain=? AND revision=? AND review_version=? AND created>unixepoch('now','-30 days')),'')`,
 		r.user, fingerprint, b.ID, b.Revision, b.ReviewVersion).Scan(&rejected); err != nil {
 		return err
 	}
 	expected, known := semanticIntent(q)
 	dates := explicitDate.FindAllString(q, -1)
 	add := func(statement, source, id, learning string) {
-		if statement == rejected {
+		// These sources store canonical SQL. Drop repeats before parsing.
+		if statement == rejected || seen[statement] || len(seen) >= maxDomainChoices {
 			return
 		}
 		p, err := parseSQL(statement)
-		if err != nil || !b.allows(p) || seen[p.String()] || (known && p != expected) {
+		if err != nil || !b.allows(p) || (known && p != expected) {
 			return
 		}
 		if len(dates) != 0 || p.from != "" {
@@ -126,10 +129,11 @@ func (out *choices) addDomain(r *request, q string, key []byte, b bundle) error 
 				return
 			}
 		}
-		if len(seen) >= 32 {
+		statement = p.String()
+		if seen[statement] {
 			return
 		}
-		seen[p.String()] = true
+		seen[statement] = true
 		trace := guidanceTrace{fingerprint: fingerprint, Learning: learning, Method: "embedding", Revision: b.Revision, ReviewVersion: b.ReviewVersion}
 		switch source {
 		case "personal":
@@ -139,18 +143,18 @@ func (out *choices) addDomain(r *request, q string, key []byte, b bundle) error 
 		}
 		// Bind selection to the caller, wording, interpretation and immutable source.
 		mac := hmac.New(sha256.New, key)
-		json.NewEncoder(mac).Encode([]any{"match-v1", r.user, q, b.ID, p.String(), trace})
-		out.Items = append(out.Items, candidate{hex.EncodeToString(mac.Sum(nil)), describePlan(p), p.String(), source, trace})
+		json.NewEncoder(mac).Encode([]any{"match-v1", r.user, q, b.ID, statement, trace})
+		out.Items = append(out.Items, candidate{hex.EncodeToString(mac.Sum(nil)), describePlan(p), statement, source, trace})
 	}
 	rows, err := r.tx.QueryContext(r.Context(), `SELECT statement, 'personal', generation,coalesce(learning,'') FROM
- (SELECT statement,generation,learning FROM question_memory WHERE dismissed=0 AND actor=? AND domain=? AND revision=? AND review_version=? AND created>unixepoch()-2592000 ORDER BY created DESC,rowid DESC)
+ (SELECT statement,generation,learning FROM question_memory WHERE dismissed=0 AND actor=? AND domain=? AND revision=? AND review_version=? AND created>unixepoch('now','-30 days') ORDER BY created DESC,rowid DESC)
  UNION ALL SELECT statement,'shared',id,id FROM learnings WHERE domain=? AND revision=? AND review_version=? AND state='approved'`,
 		r.user, b.ID, b.Revision, b.ReviewVersion, b.ID, b.Revision, b.ReviewVersion)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
-	for rows.Next() {
+	for len(seen) < maxDomainChoices && rows.Next() {
 		var sql, source, id, learning string
 		if err := rows.Scan(&sql, &source, &id, &learning); err != nil {
 			return err
@@ -167,7 +171,7 @@ func (out *choices) addDomain(r *request, q string, key []byte, b bundle) error 
 }
 
 func resolveMatch(r *request, in queryInput) (plan, *guidanceTrace, error) {
-	if in.Proposal != "" || in.Revision != "" || in.ReviewVersion != 0 || in.IncludePII || !bearer.MatchString(in.Match) {
+	if in.hasProposal() || in.IncludePII || !bearer.MatchString(in.Match) {
 		return plan{}, nil, invalid
 	}
 	out, err := authorizedChoices(r, in.Question)

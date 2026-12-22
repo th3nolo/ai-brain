@@ -139,7 +139,7 @@ func TestCollectiveInput(t *testing.T) {
 	for _, sql := range []string{"", answer.SQL, "SELECT COUNT(*) FROM worklog", "SELECT owner_email, COUNT(*) FROM inventory GROUP BY owner_email"} {
 		f.call("leo", "PUT", path, fmt.Sprintf(`{"reason":"filter","corrected_sql":%q,"contribute":true}`, sql), 400)
 	}
-	if shareableCorrection("SELECT COUNT(*) FROM worklog", "SELECT COUNT(*) FROM worklog WHERE day BETWEEN '2026-01-01' AND '2026-01-02'") {
+	if _, _, ok := correctionPlans("SELECT COUNT(*) FROM worklog", "SELECT COUNT(*) FROM worklog WHERE day BETWEEN '2026-01-01' AND '2026-01-02'"); ok {
 		t.Fatal("accepted a date range")
 	}
 	f.call("leo", "PUT", path, vote, 200)
