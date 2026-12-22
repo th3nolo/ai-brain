@@ -31,7 +31,7 @@ jobs:
       - run: make simulator
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: wallcheck-linux-amd64
+          name: ai-brain-linux-amd64
           path: |
             dist/*.tar.gz
             dist/*.tar.gz.sha256
@@ -41,9 +41,10 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: metric-evaluations-${{ github.sha }}
+          name: ai-brain-evaluations-${{ github.sha }}
           path: |
             dist/metric-evals.jsonl
+            dist/company-scorecard.json
             dist/analyst-scorecard.json
             dist/knowledge-scorecard.json
             dist/replay.json

@@ -143,7 +143,9 @@ class Evidence(unittest.TestCase):
             git("commit", "-qam", "Unrelated change")
             latest = git("rev-parse", "HEAD")
             rebuilt = index(root, latest)
-            with patch("knowledge.harvest", side_effect=AssertionError("unneeded parse")):
+            with patch(
+                "knowledge.harvest", side_effect=AssertionError("unneeded parse")
+            ):
                 self.assertEqual(index(root, latest, pinned, checksum), rebuilt)
             self.assertNotEqual(rebuilt["revision"], changed["revision"])
             symlink = root / "infra-lens/src/link.mjs"
@@ -152,6 +154,82 @@ class Evidence(unittest.TestCase):
             git("commit", "-qm", "Link to private data")
             with self.assertRaises(ValueError):
                 index(root, git("rev-parse", "HEAD"), pinned, checksum)
+
+    def test_replay(self):
+        from contracts import selected, test_args, test_verdict
+        from runner import go_verdict, materialize, JS_EDITS
+        from knowledge import harvest
+
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d).resolve()
+            test = "infra-lens/test/contract.test.mjs"
+            target = root / test
+            target.parent.mkdir(parents=True)
+            target.write_text("""
+import assert from 'node:assert/strict';
+import test from 'node:test';
+test('allows [a]+ (b) ? |', () => {
+  const allow = true;
+  assert.equal(allow, true);
+  assert.equal(!allow, false);
+  assert.equal(allow, Boolean(1));
+});
+test('another', () => {assert.fail('must not run');});
+test('duplicate', () => {assert.equal(Boolean(2),true);});
+test('duplicate', () => {assert.equal(Boolean(2),true);});
+""")
+            graph = harvest(d)
+            (key,) = graph["contracts"]
+            entry = selected(graph, key, root)
+            self.assertEqual(
+                [(r["kind"], r["expected"], r["rejected"]) for r in entry["rules"]],
+                [("invariant", "true", "false"), ("counterexample", "false", "true")],
+            )
+            lines = [x for x in graph["facts"] if x.get("contract") == key]
+            self.assertEqual([r["rule"] for r in lines], [0, 1])
+            cmd = test_args(entry)
+            result = subprocess.run(cmd, cwd=root, stdout=subprocess.PIPE, text=True)
+            self.assertEqual(
+                test_verdict(result.returncode, result.stdout, entry["name"]),
+                "pass",
+                result.stdout,
+            )
+            self.assertEqual(
+                test_verdict(0, result.stdout, "wrong test"), "unavailable"
+            )
+            self.assertEqual(
+                go_verdict(0, '{"Action":"skip","Test":"TestZ"}', "TestZ"),
+                "unavailable",
+            )
+            self.assertEqual(
+                go_verdict(
+                    0,
+                    '{"Action":"run","Test":"TestZ"}\n{"Action":"pass","Test":"TestZ"}',
+                    "TestZ",
+                ),
+                "pass",
+            )
+            target.write_text(
+                target.read_text().replace("const allow = true", "const allow = false")
+            )
+            failed = subprocess.run(cmd, cwd=root, stdout=subprocess.PIPE, text=True)
+            self.assertEqual(
+                test_verdict(failed.returncode, failed.stdout, entry["name"]),
+                "failed_assertion",
+            )
+            for bad in ["../../x", "--run", "C123"]:
+                with self.assertRaises(ValueError):
+                    selected(graph, bad, root)
+            target.write_text(target.read_text() + "\n")
+            with self.assertRaises(ValueError):
+                selected(graph, key, root)
+            with self.assertRaises(ValueError):
+                materialize(root, {"../unsafe": b""}, root, None)
+            with self.assertRaises(FileNotFoundError):
+                materialize(root, {"infra-lens/src/missing.mjs": b""}, root, JS_EDITS)
+            entry["path"] = "../contract.test.mjs"
+            with self.assertRaises(ValueError):
+                selected(graph, key, root)
 
 
 if __name__ == "__main__":

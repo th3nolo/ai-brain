@@ -41,7 +41,7 @@ func toolToken(path string) (string, error) {
 	return token, nil
 }
 
-func runMCP(socket, file string, in io.Reader, out io.Writer) error {
+func runMCP(socket, file string, in io.Reader, out io.Writer, brain bool) error {
 	token, err := toolToken(file)
 	if err != nil {
 		return err
@@ -50,6 +50,10 @@ func runMCP(socket, file string, in io.Reader, out io.Writer) error {
 	defer client.CloseIdleConnections()
 	client.Timeout = 8 * time.Second
 	a := analyst{client: client, base: "http://wallcheck.local/v1/analytics", token: token}
+	if brain {
+		a.brain = true
+		a.base = "http://wallcheck.local/v1/brain"
+	}
 	return serveTools(a, in, out)
 }
 
@@ -91,6 +95,16 @@ type toolPreview struct {
 
 func (a analyst) callTool(name string, raw json.RawMessage) (any, error) {
 	args := request{body: raw}
+	if a.brain {
+		var q struct {
+			Question, Space string
+			Limit           int
+		}
+		if name != "company_research" || args.decode(&q) != nil || !validBrainQuestion(q.Question) {
+			return nil, invalid
+		}
+		return a.investigate(brainQuery{Question: q.Question, Space: q.Space, Limit: q.Limit})
+	}
 	switch name {
 	case "wallcheck_evidence":
 		var input struct {
@@ -183,6 +197,9 @@ func (s *toolSession) dispatch(a analyst, b []byte) rpcObject {
 	}
 	switch msg.Method {
 	case "tools/list":
+		if a.brain {
+			return success(rpcObject{"tools": []rpcObject{researchTool()}})
+		}
 		return success(rpcObject{"tools": toolDefinitions()})
 	case "tools/call":
 		var call struct {
@@ -190,12 +207,15 @@ func (s *toolSession) dispatch(a analyst, b []byte) rpcObject {
 			Arguments json.RawMessage
 			Meta      json.RawMessage `json:"_meta"`
 		}
-		if (&request{body: msg.Params}).decode(&call) != nil || (call.Name != "wallcheck_preview" && call.Name != "wallcheck_evidence") {
+		if (&request{body: msg.Params}).decode(&call) != nil || (a.brain && call.Name != "company_research") || (!a.brain && call.Name != "wallcheck_preview" && call.Name != "wallcheck_evidence") {
 			return fail(-32602, "Unknown tool or invalid parameters")
 		}
 		value, err := a.callTool(call.Name, call.Arguments)
 		if err != nil {
 			reason := "Plan unavailable. Check access, the question and its current review."
+			if a.brain {
+				reason = "Research unavailable. Check access and question."
+			}
 			var problem failure
 			if errors.As(err, &problem) {
 				reason = problem.message

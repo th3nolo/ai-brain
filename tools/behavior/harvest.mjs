@@ -1,4 +1,5 @@
 // Parse one read-only snapshot. Never import, evaluate or run any indexed file.
+import { contractsFor } from "./contracts.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { parse } from "acorn";
@@ -23,7 +24,8 @@ function visit(n, fn, parent = null) {
   }
 }
 export function harvest(root) {
-  const files = {},
+  const contracts = {},
+    files = {},
     digests = {},
     facts = [],
     seen = new Set();
@@ -146,6 +148,18 @@ export function harvest(root) {
         names.set(d.id.name, f + "#" + d.id.name);
     }
     const tests = file.endsWith(".test.mjs");
+    if (tests) {
+      const compiled = contractsFor({
+        ast,
+        src,
+        path: file,
+        file: f,
+        names,
+        sha: digests[file],
+      });
+      Object.assign(contracts, compiled.contracts);
+      facts.push(...compiled.facts);
+    }
     visit(ast, (node, parent) => {
       if (
         tests &&
@@ -291,7 +305,13 @@ export function harvest(root) {
       links: [m[5] + "#" + m[4]],
     });
   }
-  return { digests, facts, symbols: Object.fromEntries(symbols), structure };
+  return {
+    contracts,
+    digests,
+    facts,
+    symbols: Object.fromEntries(symbols),
+    structure,
+  };
 }
 if (
   process.argv[1] &&

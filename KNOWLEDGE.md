@@ -1,6 +1,14 @@
-# Governed knowledge tools
+# AI Brain for analysts and their assistants
 
-A reader can find relevant calculations, inspect a plan and decide whether to run it. All three steps use Wallcheck's existing identity and dataset controls. One SQLite database serves one organization. The engineering graph is an offline developer artifact outside this API.
+Use this optional workflow to find a saved calculation, inspect the proposed filters and decide whether to run it. A plan describes how to calculate a number. It does not establish the current value. Access follows the reader’s dataset grants and the underlying record permissions.
+
+| Need | Interface | What people can inspect |
+| --- | --- | --- |
+| Find a policy or decision | [`ai-brain research` and `brain-mcp`](BRAIN.md#local-ai-and-agent-tools) | Cited passages, approved answers and who checked them |
+| Find or preview an approved calculation | [`ai-brain mcp`](#local-agent-access) | Plan, domain, units and approved fields |
+| Calculate a value | [`ai-brain ask`](ANALYTICS.md#run-it) | Authorized result rows, calculation and quality information |
+
+The two assistant interfaces have separate tools. Configure only the one needed for the task. Deleting a private calculation mapping has no effect on reviewed answers in team spaces.
 
 ## Find a calculation
 
@@ -65,7 +73,7 @@ The optional `mcp` subcommand speaks [MCP over standard input and output](https:
 
 ```sh
 WALLCHECK_TOKEN_FILE="$HOME/.config/wallcheck/reader.token" \
-  wallcheck -socket /run/wallcheck/api.sock mcp
+  ai-brain -socket /run/wallcheck/api.sock mcp
 ```
 
 Configure that command, arguments and environment in a trusted local client. The adapter supports initialization, ping and [tool listing and calls](https://modelcontextprotocol.io/specification/2025-11-25/server/tools). Each JSON frame occupies one line under 32 KiB. Operations run serially with an eight-second HTTP timeout.
@@ -97,4 +105,4 @@ Run `make evals`. The [retrieval cases](knowledge_test.go) and [tool tests](mcp_
 | Route uncertain cases to people and measure reviewed corrections over time | [Uber on Genie](https://www.uber.com/us/en/blog/genie-ubers-gen-ai-on-call-copilot/) |
 | Reuse the same governed API behind the CLI and a limited tool adapter | [Stripe on Kai](https://stripe.dev/blog/meet-stripes-knowledge-ai-platform) |
 
-This implementation targets the bounded Wallcheck catalog on a single Linux host. It uses deterministic local retrieval and optional transient embeddings. Distributed vector infrastructure, remote connectors, trained ranking models and unattended actions are outside this release.
+This implementation targets the bounded AI Brain catalog on a single Linux host. It uses deterministic local retrieval and optional transient embeddings. Distributed vector infrastructure, remote connectors, trained ranking models and unattended actions are outside this release.

@@ -79,3 +79,44 @@ func TestBehaviorLiteralRouteLink(t *testing.T) {
 		t.Fatal("ambiguous route", got)
 	}
 }
+
+func TestContractBinding(t *testing.T) {
+	const body = `package main
+ import "testing"
+ func TestAccess(t *testing.T) {
+ f.call("hidden-user", "GET", "/matters/private-id", "", 200)
+ f.call("hidden-user", "GET", "/matters/private-id", "", 403)
+ }
+ func Testhelper(t *testing.T) { f.call("", "GET", "/matters", "", 403) }
+ func TestWrong(o *other.T) { f.call("", "GET", "/matters", "", 403) }
+ func (x helper) TestMethod(t *testing.T) { f.call("", "GET", "/matters", "", 403) }
+ `
+	build := func(source string) *behaviorIndex {
+		result, err := behavioralIndex(strings.Repeat("b", 40), map[string]string{"pin_test.go": source})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(result.Contracts) != 1 {
+			t.Fatalf("contracts: %+v", result.Contracts)
+		}
+		return result
+	}
+	g := build(body)
+	next := build(body + "\n")
+	for id, c := range g.Contracts {
+		if next.Contracts[id] != nil || len(id) != 13 || c.SHA != g.Digests["pin_test.go"] || len(c.SHA) != 64 || c.Name != "TestAccess" || len(c.Rules) != 2 || c.Rules[0].Kind != "invariant" || c.Rules[1].Kind != "counterexample" {
+			t.Fatalf("%s: %+v", id, c)
+		}
+		for _, f := range g.Facts {
+			if f.Owner != "TestAccess" {
+				if f.Contract != "" || f.Rule != nil {
+					t.Errorf("unexpected link: %+v", f)
+				}
+				continue
+			}
+			if f.Contract != id || f.Rule == nil || c.Rules[*f.Rule].Line != f.Line || c.Rules[*f.Rule].Expectation != f.Text {
+				t.Errorf("unbound rule: %+v", f)
+			}
+		}
+	}
+}

@@ -1,4 +1,4 @@
-module github.com/th3nolo/ethical-walls-poc
+module github.com/th3nolo/ai-brain
 
 go 1.25.0
 

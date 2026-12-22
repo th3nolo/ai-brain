@@ -42,6 +42,7 @@ def prepare(nodes, revision, history):
         r["id"] = i
     return dict(
         version=1,
+        contracts=nodes.get("contracts", {}),
         revision=revision,
         digests=nodes["digests"],
         symbols=nodes["symbols"],
@@ -104,12 +105,28 @@ def search(graph, query, limit=5700, skip=()):
         score["overlap"][i] = len(q & keys[i]) + 0.12 * s
         relevance[i] = s
         anchor = r["file"] + "#" + r["owner"]
-        if r["kind"] not in ("change", "doc", "scenario", "assertion"):
+        if r["kind"] not in (
+            "change",
+            "doc",
+            "scenario",
+            "assertion",
+            "invariant",
+            "counterexample",
+        ):
             anchors[anchor] = max(anchors[anchor], s)
             filenames[r["file"]] = max(filenames[r["file"]], s)
         if r["kind"] == "change":
             score["history"][i] = s / (1 + r["distance"] / 70)
-        if r["kind"] in ("guard", "return", "reject", "rationale", "assertion", "doc"):
+        if r["kind"] in (
+            "guard",
+            "return",
+            "reject",
+            "rationale",
+            "assertion",
+            "doc",
+            "invariant",
+            "counterexample",
+        ):
             score["contract"][i] = (
                 overlap(evidence[i]) / sqrt(6 + len(evidence[i])) + 0.22 * s
             )
@@ -143,13 +160,17 @@ def search(graph, query, limit=5700, skip=()):
     def rank(i):
         f = rows[i]
         strength = {
-            "assertion": 1.13,
+            "invariant": 1.35,
+            "counterexample": 1.4,
+            "assertion": 1.04,
             "guard": 1.03,
             "call": 0.80,
             "rationale": 1.18,
             "change": 1.08,
             "doc": 1.04,
         }.get(f["kind"], 1.0)
+        if "contract" in f:
+            strength *= 1 + 0.22 * len(terms(f["owner"]) & q)
         return strength * (fused[i] + 0.082 * relevance[i] / top)
 
     ordered = sorted(fused, key=lambda i: (-rank(i), i))
@@ -174,7 +195,7 @@ def search(graph, query, limit=5700, skip=()):
             kind, 5
         ):
             return
-        if relevance[i] < 0.18 * top:
+        if relevance[i] < 0.18 * top and not r.get("contract"):
             return
         origin = (
             f + ":" + str(r["line"])
@@ -189,7 +210,8 @@ def search(graph, query, limit=5700, skip=()):
         extra = " ↔ " + ", ".join(neighbors[:2]) if neighbors else ""
         if kind == "change":
             extra = " → " + ", ".join(r["links"][:4])
-        line = f"{origin} [{kind}] {r['owner']} | {r['text']}{extra}"
+        label = kind + ((" " + r["contract"]) if "contract" in r else "")
+        line = f"{origin} [{label}] {r['owner']} | {r['text']}{extra}"
         need = len(line) + 1
         if size + need > limit or need > 820:
             return
@@ -199,12 +221,15 @@ def search(graph, query, limit=5700, skip=()):
         kinds[kind] += 1
         used.add(i)
         seen.add(r["text"])
-        results.append(
-            dict(id=i, line=line, kind=kind, ranks=why[i], score=round(rank(i), 7))
-        )
+        match = dict(id=i, line=line, kind=kind, ranks=why[i], score=round(rank(i), 7))
+        if "contract" in r:
+            match.update(contract=r["contract"], rule=r["rule"])
+        results.append(match)
 
     # Reserve relevant examples and caveats before filling the rest by fused rank.
     for types in [
+        ("invariant",),
+        ("counterexample",),
         ("assertion", "scenario"),
         ("guard", "return", "reject"),
         ("rationale", "doc"),

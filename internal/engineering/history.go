@@ -43,7 +43,7 @@ func git(args ...string) (string, error) {
 		return "", errors.New("cannot read bounded git output")
 	}
 	if err = cmd.Wait(); err != nil {
-		return "", fmt.Errorf("git %s failed, run from a complete Wallcheck checkout: %w", args[0], err)
+		return "", fmt.Errorf("git %s failed, run from a complete AI Brain checkout: %w", args[0], err)
 	}
 	return string(data), nil
 }
@@ -96,8 +96,10 @@ func snapshotWithEvidence(sha string, evidence bool) (graph, error) {
 		}
 		files[path] = b
 	}
-	if !strings.HasPrefix(files["go.mod"], "module github.com/th3nolo/ethical-walls-poc\n") || files["http.go"] == "" {
-		return graph{}, errors.New("expected Wallcheck service at repository root")
+	// Historical snapshots predate the repository and Go module rename.
+	module, _, _ := strings.Cut(files["go.mod"], "\n")
+	if (module != "module github.com/th3nolo/ai-brain" && module != "module github.com/th3nolo/ethical-walls-poc") || files["http.go"] == "" {
+		return graph{}, errors.New("expected AI Brain service at repository root")
 	}
 	delete(files, "go.mod")
 	g, err := index(files)

@@ -22,24 +22,29 @@ type analyst struct {
 	client             *http.Client
 	base, token, model string
 	verified           bool
+	brain              bool
 }
 
-func ask(addr, socket, model, encoder, match, question string, verified bool) error {
+func ask(addr, socket, model, encoder, match, question string, verified, brain bool) error {
 	token, err := bufio.NewReader(io.LimitReader(os.Stdin, 128)).ReadString('\n')
 	if err != nil && err != io.EOF {
 		return err
 	}
 	token = strings.TrimSpace(token)
 	if !bearer.MatchString(token) {
-		return errors.New("supply one Wallcheck bearer token on standard input")
+		return errors.New("supply one AI Brain bearer token on standard input")
 	}
 	client := analystClient(socket)
 	if socket != "" {
 		addr = "wallcheck.local"
 	}
 	agent := analyst{client: client, base: "http://" + addr + "/v1/analytics", token: token, model: model, verified: verified}
+	defer client.CloseIdleConnections()
 	var result any
 	switch {
+	case brain:
+		agent.base = "http://" + addr + "/v1/brain"
+		result, err = agent.investigate(brainQuery{Question: question})
 	case encoder != "":
 		result, err = agent.suggest(question, encoder)
 	case match != "":

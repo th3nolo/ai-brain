@@ -12,7 +12,7 @@ import (
 )
 
 // Only controlled descriptions go to the local encoder. Identifiers and SQL
-// stay between the authenticated caller and Wallcheck.
+// stay between the authenticated caller and AI Brain.
 type candidate struct {
 	ID string `json:"id,omitempty"`
 	evidence

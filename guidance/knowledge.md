@@ -1,4 +1,6 @@
-# Wallcheck metric routing
+# AI Brain analytics metric selection
+
+Use this guidance for reviewed inventory and worklog calculations. A policy question requires a source passage and falls outside this calculation task.
 
 The current authorized catalog is authoritative. Choose a listed metric first. Use only its dataset and listed columns. Scope is the viewer's currently readable resources, including historical matter restrictions.
 

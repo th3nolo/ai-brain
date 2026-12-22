@@ -16,17 +16,19 @@ import (
 	"time"
 
 	"github.com/mattn/go-sqlite3"
-	"github.com/th3nolo/ethical-walls-poc/internal/engineering"
+	"github.com/th3nolo/ai-brain/internal/engineering"
 )
 
 var version = "dev"
 
-const usage = `wallcheck [-db path] [-listen 127.0.0.1:8080 | -socket path] [-ttl 24h] command
+const usage = `ai-brain [-db path] [-listen 127.0.0.1:8080 | -socket path] [-ttl 24h] command
+  research QUESTION           search company knowledge with a token on stdin, optional -model NAME selects cited passages
+  -socket PATH brain-mcp      expose read-only company research on stdio using WALLCHECK_TOKEN_FILE
   version                     print the release and embedded SQLite versions
   [-behavior] map [COMMIT]    export the service graph with optional behavioral evidence
   replay                      compare file selection across historical merges
   -socket PATH mcp            serve evidence and preview tools on stdio using WALLCHECK_TOKEN_FILE
-  serve                       start one API for walls and analytics
+  serve                       start the AI Brain API
   ask QUESTION                query the API with a token on stdin, optional -verified and one of -model NAME, -embed NAME or -match ID
   add ID EMAIL                create a user and print a new token
   add-admin ID EMAIL          create a policy administrator and print a new token
@@ -49,7 +51,7 @@ func run() error {
 	ttl := flag.Duration("ttl", defaultTTL, "token lifetime, 1m to 720h")
 	behavior := flag.Bool("behavior", false, "include test and guard evidence in map")
 	strict := flag.Bool("verified", false, "require live inventory or recently reconciled worklog")
-	model := flag.String("model", "", "local Ollama planner for ask or replay")
+	model := flag.String("model", "", "local Ollama model for research, ask or replay")
 	encoder := flag.String("embed", "", "rank authorized plans with a local Ollama encoder")
 	match := flag.String("match", "", "confirm an embedding suggestion for this question")
 	flag.Usage = func() { fmt.Fprintln(os.Stderr, usage) }
@@ -67,11 +69,11 @@ func run() error {
 	if *strict && command != "ask" {
 		return errors.New("-verified is only supported with ask")
 	}
-	if command == "mcp" {
+	if command == "mcp" || command == "brain-mcp" {
 		if flag.NArg() != 1 || *addr != "" || *model != "" || !filepath.IsAbs(*socket) {
 			return errors.New("mcp requires an absolute -socket path and no model or listener")
 		}
-		return runMCP(*socket, os.Getenv("WALLCHECK_TOKEN_FILE"), os.Stdin, os.Stdout)
+		return runMCP(*socket, os.Getenv("WALLCHECK_TOKEN_FILE"), os.Stdin, os.Stdout, command == "brain-mcp")
 	}
 	if command == "replay" {
 		if flag.NArg() != 1 || *addr != "" || *socket != "" {
@@ -87,10 +89,14 @@ func run() error {
 	}
 	if command == "version" && flag.NArg() == 1 {
 		sqlite, _, _ := sqlite3.Version()
-		fmt.Printf("wallcheck %s (SQLite %s)\n", version, sqlite)
+		name := "wallcheck"
+		if filepath.Base(os.Args[0]) == "ai-brain" {
+			name = "ai-brain"
+		}
+		fmt.Printf("%s %s (SQLite %s)\n", name, version, sqlite)
 		return nil
 	}
-	if command == "serve" || command == "ask" {
+	if command == "serve" || command == "ask" || command == "research" {
 		if *socket != "" && (*addr != "" || !filepath.IsAbs(*socket)) {
 			return errors.New("use an absolute -socket path without -listen")
 		}
@@ -101,11 +107,11 @@ func run() error {
 		if err != nil || !endpoint.Addr().IsLoopback() || endpoint.Addr().Zone() != "" {
 			return errors.New("a numeric loopback address is required")
 		}
-		if flag.Arg(0) == "ask" {
+		if command == "ask" || command == "research" {
 			if flag.NArg() != 2 {
 				return errors.New(usage)
 			}
-			return ask(endpoint.String(), *socket, *model, *encoder, *match, flag.Arg(1), *strict)
+			return ask(endpoint.String(), *socket, *model, *encoder, *match, flag.Arg(1), *strict, command == "research")
 		}
 		if flag.NArg() != 1 {
 			return errors.New(usage)
@@ -120,7 +126,7 @@ func run() error {
 		return errors.New(usage)
 	}
 	if *model != "" {
-		return errors.New("-model is only supported with ask or replay")
+		return errors.New("-model is only supported with research, ask or replay")
 	}
 	db, err := openDB(*file)
 	if err != nil {

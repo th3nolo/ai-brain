@@ -3,118 +3,41 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Explore ethical walls in a fictional legal workspace. Switch users, share a conversation, and see each access check.">
-  <title>Wallcheck · Ethical wall simulator</title>
-  <link rel="icon" href="./mark.svg">
-  <link rel="stylesheet" href="./styles.css">
-  <script type="module" src="./app.js"></script>
+  <meta name="description" content="Explore how AI Brain connects employee questions to cited sources, expert review and current team access.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+  <title>AI Brain · Ask your company</title>
+  <link rel="icon" href="brain.svg">
+  <link rel="stylesheet" href="brain.css">
+  <script defer src="examples.js"></script>
+  <script defer src="brain.js"></script>
 </head>
 <body>
-  <header>
-    <div class="wrap">
-      <div class="brand"><img src="./mark.svg" alt="" width="32" height="32">Wallcheck</div>
-      <nav aria-label="Resources">
-        <a href="https://www.harvey.ai/blog/building-ethical-wall-enforcement-into-harvey" target="_blank" rel="noopener">Source article <i data-icon="external"></i></a>
-        <a href="https://github.com/th3nolo/ethical-walls-poc" target="_blank" rel="noopener" aria-label="GitHub repository"><i data-icon="github"></i><span>GitHub</span></a>
-        <button id="reset" aria-label="Reset demo"><i data-icon="reset"></i> Reset<span> demo</span></button>
-      </nav>
-    </div>
-  </header>
-  <main class="wrap">
-    <section class="intro">
-      <div>
-        <h1>Ethical wall simulator</h1>
-        <p>Switch users or resources to see how matter restrictions affect access.</p>
-      </div>
-      <button class="primary" id="edit"><i data-icon="settings"></i> Edit walls</button>
+<header><div class="wrap bar">
+  <a class="brand" href="./"><img alt="" src="brain.svg" width="34" height="34">AI Brain</a>
+  <nav><a href="https://github.com/th3nolo/ai-brain/blob/main/BRAIN.md">Quickstart ↗</a>
+  <a href="https://github.com/th3nolo/ai-brain">GitHub ↗</a></nav>
+</div></header>
+<main class="wrap">
+  <div class="intro">
+    <p class="overline"><span class="light"></span> Interactive walkthrough</p>
+    <h1>Ask your company.</h1>
+    <p>Find answers in team documents, decisions and conversations. Check the original passage, see who reviewed it and explore what happens when policies change.</p>
+  </div>
+  <div class="workspace">
+    <aside>
+      <h2 class="overline">Choose a question</h2>
+      <div id="examples"></div>
+    </aside>
+    <section aria-label="Research example" class="research">
+      <div class="stages" id="stage" aria-label="Choose a scenario"></div>
+      <section aria-live="polite" id="result"></section>
     </section>
-    <section class="card" id="diagram" aria-label="Simulated access request">
-      <div class="flow">
-        <div class="node">
-          <label for="user">Acting as</label>
-          <div class="picker">
-            <div id="who" class="identity"></div><i data-icon="chevrons"></i>
-            <select id="user"></select>
-          </div>
-        </div>
-        <div class="wire" aria-hidden="true"></div>
-        <svg id="wall" viewBox="0 0 192 154" aria-hidden="true">
-          <defs>
-            <linearGradient id="face" x2="0.15" y2="1">
-              <stop stop-color="var(--light)"/><stop offset="1" stop-color="var(--mid)"/>
-            </linearGradient>
-            <linearGradient id="shield" x2=".8" y2="1">
-              <stop stop-color="var(--shield1)"/><stop offset="1" stop-color="var(--shield2)"/>
-            </linearGradient>
-            <filter id="shadow" x="-50%" y="-50%" width="200%" height="200%">
-              <feDropShadow dx="0" dy="4" stdDeviation="3" flood-color="var(--deep)" flood-opacity=".22"/>
-            </filter>
-          </defs>
-          <path d="M9 125 147 91 188 111 46 147Z" fill="var(--deep)" opacity=".08"/>
-          <g id="bricks" transform="matrix(1 -.235 0 1 34 54)" stroke="var(--edge)" stroke-linejoin="round" stroke-width="1.3"></g>
-          <g transform="translate(127 105)" filter="url(#shadow)">
-            <path d="M0 -35Q13 -26 31 -25V-9Q31 20 0 35Q-31 20 -31 -9V-25Q-13 -26 0 -35Z" fill="url(#shield)" stroke="white" stroke-width="4" stroke-linejoin="round"/>
-            <path d="M0 -30Q12 -22 26 -21V-9Q26 18 0 29Q-26 18 -26 -9V-21Q-12 -22 0 -30Z" fill="none" stroke="white" opacity=".32"/>
-            <path id="verdict-mark" d="M-12 -2l8 8 16 -18" fill="none" stroke="white" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
-          </g>
-        </svg>
-        <div class="wire outgoing" aria-hidden="true"></div>
-        <div class="node">
-          <label for="resource">Resource</label>
-          <div class="picker">
-            <div id="what" class="identity"></div><i data-icon="chevrons"></i>
-            <select id="resource"></select>
-          </div>
-        </div>
-      </div>
-      <div id="verdict" role="status"></div>
-    </section>
-    <div class="panels">
-      <section class="card">
-        <div class="panel-head"><h2><i data-icon="trace"></i>Decision trace</h2><span id="count"></span></div>
-        <div id="trace"></div>
-      </section>
-      <section class="card">
-        <div class="panel-head"><h2><i data-icon="eye"></i>Resource preview</h2><div id="actions"></div></div>
-        <div id="preview"></div>
-      </section>
-    </div>
-    <section class="scenarios" aria-label="Example requests">
-      <h2>Load an example</h2>
-      <button data-case="blocked">Blocked by a wall</button>
-      <button data-case="share">Missing permission</button>
-      <button data-case="admin">Admin access</button>
-      <button data-case="search">Filtered retrieval</button>
-    </section>
-    <footer>Fictional data · This simulator runs in the browser. The <a href="https://github.com/th3nolo/ethical-walls-poc#run-the-service">Go backend</a> enforces access on the server.</footer>
-  </main>
-  <dialog id="editor" aria-labelledby="editor-title">
-    <form id="wall-form">
-      <div class="panel-head"><h2 id="editor-title">Edit walls</h2><button type="button" data-close aria-label="Close"><i data-icon="x"></i></button></div>
-      <div class="modal-body">
-        <p>Change one matter at a time. Every request uses the last successfully synced policy.</p>
-        <label for="matter">Matter</label><select id="matter"></select>
-        <label for="policy">Policy</label>
-        <select id="policy">
-          <option value="include">Allow only selected people</option>
-          <option value="exclude">Block selected people</option>
-          <option value="open">Open to everyone</option>
-        </select>
-        <div id="members"></div>
-        <label class="timeout"><input type="checkbox" id="timeout"> Simulate a provider outage</label>
-        <p role="status" id="sync"></p>
-      </div>
-      <div class="modal-foot"><button type="button" data-close>Cancel</button><button class="primary">Sync policy</button></div>
-    </form>
-  </dialog>
-  <dialog id="share" aria-labelledby="share-title">
-    <div class="panel-head"><h2 id="share-title">Share deal summary</h2><button data-close aria-label="Close"><i data-icon="x"></i></button></div>
-    <div class="modal-body">
-      <p>The deal team already has a group link. A direct share checks the recipient’s clearance immediately.</p>
-      <div id="recipients"></div>
-      <p id="feedback" role="status"></p>
-    </div>
-  </dialog>
-  <div id="toast" role="status"></div>
+  </div>
+  <p class="caption">These fictional examples run in your browser. <a href="https://github.com/th3nolo/ai-brain/blob/main/BRAIN.md">Try the same workflow with your own sources</a>.</p>
+</main>
+<footer class="wrap bar">
+  <a href="https://github.com/th3nolo/ai-brain/blob/main/RESEARCH.md">Design decisions &amp; references ↗</a>
+  <a href="https://github.com/th3nolo/ai-brain/blob/main/GUIDE.md">Guide for teams ↗</a>
+</footer>
 </body>
 </html>
