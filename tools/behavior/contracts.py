@@ -44,7 +44,7 @@ def test_args(test):
     return [
         "node",
         "--test",
-        "--test-isolation=none",
+        "--experimental-test-isolation=none",
         "--test-reporter=tap",
         "--test-name-pattern=^" + pattern + "$",
         test["path"],
