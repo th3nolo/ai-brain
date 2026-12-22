@@ -2,55 +2,79 @@
 
 ## Trust boundaries
 
-Run one service and one private state directory per firm, on local storage. The operating system account, database operator, and policy administrator are trusted. Admins can change walls, including their own clearance. They have no implicit document grant. Each token grants all of its user’s rights until rotated or disabled.
+Use one firm per service account, database and gateway. The packaged systemd service binds only to `/run/wallcheck/api.sock` with mode 0660. Its runtime directory is 0750. The service UID owns private state in `/var/lib/wallcheck` with mode 0700. Only selected gateway processes should be members of `wallcheck-api`. Keep the service UID and its management CLI reserved for operators.
 
-Bind to numeric loopback only. Keep the listener off public networks. For remote clients use an authenticated proxy with TLS, rate limits, restrictive network policy, and redaction of authorization headers and sensitive queries. Never put tokens into URLs, command arguments, or application logs. Review [OWASP’s API guidance](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html) for the surrounding deployment.
-
-Use encrypted volumes and backups. The database contains plaintext documents, identity metadata and wall history. Token digests are stored in place of raw tokens. Audit rows track successful changes in the same transaction as the data. Export them to separately protected storage if the operator must be audited. The [analytics API](../ANALYTICS.md) also logs queries and authenticated handler rejections. Other reads and denials are outside this audit stream.
+The gateway must authenticate remote clients, use TLS, map identities to individual Wallcheck tokens, limit traffic and redact secrets. Do not expose loopback development mode on shared hosts. Never place credentials or sensitive questions in URLs, command arguments, shell tracing or logs. Review the [security checklist](../SECURITY.md) before introducing client records.
 
 ## Upgrading existing instances
 
-Back up the private state directory before upgrading. The first CLI operation that opens the database or the first service start migrates version 1 to version 2 atomically. Analytics begins with no approvals or grants. Existing walls, resource history, shares, and users stay in place. The previous binary rejects version 2. To roll back, stop the service and restore a verified pre-upgrade backup into a fresh directory. Reconcile changes made since the snapshot.
-
-Dataset grants are attached to the identity until expiry or revocation. Token rotation does not refresh their lifetime. A disabled identity cannot authenticate. If re-enabling a user with a different scope, revoke old grants first.
+1. Stop traffic and the old service. Verify your recovery copy before opening the database with the new release. Review any existing custom systemd overrides and switch clients to the Unix socket.
+2. Check all parent directories are trusted. The state directory must be owned by the service user with mode 0700. Existing database, WAL, shared memory and journal files must be regular files with one link, owned by that user with mode 0600. Never discard sidecars during an upgrade.
+3. The first database command upgrades v1 or v2 to v3 atomically. Version 1 also receives the analytics tables with no grants. **Existing active tokens expire 24 hours after migration.** Rotate and distribute new tokens through a secret manager within that window. Restarting does not reset it.
+4. Incoming direct shares, team memberships and analytics grants for disabled users are removed. Exclusions, ownership, outgoing shares, team definitions in reports, history and administrative roles remain. Review permissions before re-enabling anyone.
+5. Old binaries reject schema v3. Roll back by stopping the service and restoring the verified pre-upgrade snapshot into a fresh private directory. Reconcile changes since that snapshot before admitting traffic.
 
 ## Installation
 
-Build on the target distribution with `make test smoke`. Create a dedicated system account and group named `wallcheck` with no interactive login. As an operator with installation privileges, run these commands from the repository root.
+Use a Linux host with systemd, glibc compatible with the build host and the matching CPU architecture. Build from source with `make package` or obtain a trusted archive and digest. Compare the checksum against a digest from a trusted channel before executing code. Extract as an unprivileged user in a fresh private directory. The example uses x86-64.
 
 ```sh
-install -m 0755 wallcheck /usr/local/bin/wallcheck
-install -m 0644 deploy/wallcheck.service /etc/systemd/system/wallcheck.service
+sha256sum -c wallcheck-0.3.0-linux-amd64.tar.gz.sha256
+tar -xzf wallcheck-0.3.0-linux-amd64.tar.gz
+cd wallcheck-0.3.0-linux-amd64
+sha256sum -c MANIFEST.sha256
+./wallcheck version
+```
+
+Run these commands with installation privileges after checking the extracted files. The installer verifies the manifest and installs the binary, service, sysusers configuration and documentation. It never starts the service. Check that any existing account or group bearing these names belongs to this installation.
+
+```sh
+./install.sh
+systemd-sysusers /etc/sysusers.d/wallcheck.conf
 systemd-analyze verify /etc/systemd/system/wallcheck.service
 systemctl daemon-reload
 systemctl enable --now wallcheck
-curl -fsS http://127.0.0.1:8080/healthz
+curl -q --noproxy '*' --unix-socket /run/wallcheck/api.sock -fsS http://localhost/healthz
 ```
 
-The unit creates a private state directory. The process drops ambient capabilities, uses a read-only system filesystem outside its state and temporary directories, and drains requests on SIGTERM. See [systemd.exec](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html) for the host controls.
+For staging, set `DESTDIR` to an empty absolute directory before running the installer as an unprivileged user. The unit relies on [systemd directory and isolation controls](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html). It denies IP networking and uses only filesystem Unix sockets. The optional model client runs separately.
 
 ## Provisioning
 
-Run the CLI under the same service identity. Capture new keys in an approved secret store. Each add or rotate operation emits a single token on stdout. Rotate also re-enables a disabled account.
+Run the CLI as the service identity. Each issuing command prints one token to stdout. Send it to an approved secret store. The lifetime defaults to 24 hours and accepts whole seconds from one minute to 720 hours. Rotation invalidates the previous credential immediately. It preserves existing grants and their original expiry.
 
 ```sh
 operator() {
   runuser -u wallcheck -- /usr/local/bin/wallcheck -db /var/lib/wallcheck/wallcheck.db "$@"
 }
-admin_key=$(operator add-admin policy policy@firm.example)
+admin_key=$(operator -ttl 8h add-admin policy policy@firm.example)
 maya_key=$(operator add maya maya@firm.example)
 operator team deal maya
 maya_key=$(operator rotate maya)
 operator disable maya
+# Only after reviewing the identity, its walls and outstanding permissions
+maya_key=$(operator enable maya)
 ```
 
-The `team` command replaces all members in one transaction. A team with no members retains its grants. Reusing that name restores the grants for the new members. Review grants before changing membership. Disabling an account invalidates its token without deleting policy history.
+Disabling drops incoming grants and team membership. Recreate required shares and grants explicitly. Ownership and administrator status survive. An expired token can be rotated. Only `enable` reactivates a disabled identity. A team command replaces up to 2,000 members atomically. Empty teams keep existing team shares and reports. Never recycle a team ID for another group.
+
+Use the [README](../README.md#run-the-service) and [analytics examples](../ANALYTICS.md#run-it) with the following client wrapper in a shell that has socket access. The examples assume fresh accounts and a populated team.
+
+```sh
+api() {
+  printf 'Authorization: Bearer %s\n' "$1" |
+    curl -q --noproxy '*' --unix-socket /run/wallcheck/api.sock -fsS \
+      -H @- -H 'Content-Type: application/json' -X "$2" \
+      "http://localhost/v1/$3" --data-binary "${4-}"
+}
+api "$admin_key" GET audit
+# After dataset review and grant
+printf '%s\n' "$maya_key" | wallcheck -socket /run/wallcheck/api.sock ask 'Total minutes by matter?'
+```
 
 ## Recovery and limits
 
-1. Stop writes and take a consistent snapshot with the SQLite CLI under the service identity. For example, run `sqlite3 wallcheck.db ".backup 'snapshot.db'"` in a private location with `umask 077`. Never copy a live main file while omitting its WAL.
-2. Verify `sqlite3 snapshot.db 'PRAGMA integrity_check; PRAGMA foreign_key_check;'` returns only `ok`. Test restoration into a fresh private directory with mode 0600 on the database. Keep the existing state and sidecars intact until verification finishes.
-3. Before serving a restore, reconcile all policy, team and token changes since the snapshot. Restoring stale grants or credentials can restore revoked access. Check known allowed and denied reads before admitting traffic.
-4. Monitor database size, disk capacity, latency, 503s and policy freshness. The service serializes transactions with a 32-request admission limit. Benchmark on representative data before choosing capacity. There is no high-availability failover or automatic policy refresh.
-
-This service relies on declared provenance. It cannot prevent a cleared person from copying data to an unrelated matter. A security review, trusted identity integration, and recovery exercise are necessary before handling live client records.
+1. Stop writes. Use SQLite's backup command under the service identity in a private directory with `umask 077`. For example, run `sqlite3 wallcheck.db ".backup 'snapshot.db'"`. Store backups on encrypted media. Never copy the live main file alone.
+2. Verify `sqlite3 snapshot.db 'PRAGMA integrity_check; PRAGMA foreign_key_check;'` returns only `ok`. Rehearse restoration into a fresh 0700 directory with the database at 0600. Test with a separate private socket.
+3. A stale backup can restore access. Reconcile policies, identities, token deadlines, team membership, grants and reports against authoritative records. Verify known allowed and denied reads on both APIs.
+4. Monitor disk usage, audit export lag, response latency, memory pressure, policy age and 401, 403 and 503 rates at the gateway. The service limits concurrent API operations to 32 and serializes database transactions. Size the unit and proxy limits against measured demand. Loss of audit write capacity stops protected content delivery.

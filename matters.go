@@ -129,7 +129,7 @@ func putWall(r *request) (any, error) {
 	next := wall{Mode: change.Mode, Version: old.Version + 1, Members: []string{}}
 	seen := make(map[string]bool)
 	for _, email := range change.Emails {
-		email = strings.ToLower(strings.TrimSpace(email))
+		email = strings.TrimSpace(email)
 		if !validEmail(email) {
 			return nil, invalid
 		}
@@ -185,11 +185,16 @@ func listAudit(r *request) (any, error) {
 	}
 	defer rows.Close()
 	result := []map[string]any{}
+	bytes := 0
 	for rows.Next() {
 		var seq int64
 		var at, actor, action, target, detail string
 		if err = rows.Scan(&seq, &at, &actor, &action, &target, &detail); err != nil {
 			return nil, err
+		}
+		bytes += len(detail)
+		if bytes > 1<<20 && len(result) > 0 {
+			break
 		}
 		result = append(result, map[string]any{"seq": seq, "at": at, "actor": actor, "action": action, "target": target, "detail": json.RawMessage(detail)})
 	}

@@ -1,15 +1,16 @@
 [Unit]
-Description=Wallcheck matter authorization API
-After=network.target
+Description=Wallcheck ethical walls and governed analytics
 
 [Service]
 Type=exec
 User=wallcheck
-Group=wallcheck
+Group=wallcheck-api
+RuntimeDirectory=wallcheck
+RuntimeDirectoryMode=0750
 StateDirectory=wallcheck
 StateDirectoryMode=0700
 WorkingDirectory=/var/lib/wallcheck
-ExecStart=/usr/local/bin/wallcheck -db /var/lib/wallcheck/wallcheck.db -listen 127.0.0.1:8080 serve
+ExecStart=/usr/local/bin/wallcheck -db /var/lib/wallcheck/wallcheck.db -socket /run/wallcheck/api.sock serve
 Restart=on-failure
 RestartSec=3
 TimeoutStopSec=20
@@ -27,15 +28,20 @@ ProtectKernelTunables=yes
 ProtectKernelLogs=yes
 ProtectHostname=yes
 ProtectProc=invisible
-RestrictAddressFamilies=AF_INET AF_UNIX
+RestrictAddressFamilies=AF_UNIX
+PrivateNetwork=yes
+SystemCallArchitectures=native
 IPAddressDeny=any
-IPAddressAllow=localhost
 RestrictNamespaces=yes
 RestrictRealtime=yes
 RestrictSUIDSGID=yes
 LockPersonality=yes
 MemoryDenyWriteExecute=yes
 LimitCORE=0
+LimitNOFILE=1024
+MemoryHigh=384M
+MemoryMax=512M
+Environment=GOMEMLIMIT=256MiB
 TasksMax=128
 
 [Install]

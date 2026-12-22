@@ -9,7 +9,7 @@ import (
 // Cross the two matter gates with every grant path. Exercise the SQL view
 // directly so a change to a JOIN cannot hide behind Go response filtering.
 func TestReadMatrix(t *testing.T) {
-	db, err := openDB(filepath.Join(t.TempDir(), "matrix.db"))
+	db, err := openDB(filepath.Join(privateDir(t), "matrix.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -26,7 +26,7 @@ func TestReadMatrix(t *testing.T) {
 		}
 	}
 	exec(`
- INSERT INTO people VALUES('owner','owner@firm.example',0,randomblob(32));
+ INSERT INTO people(id,email,admin,digest) VALUES('owner','owner@firm.example',0,randomblob(32));
  INSERT INTO matters VALUES('A','Test','One',''),('B','Test','Two','');
  INSERT INTO resources VALUES('chat','owner','A','chat','Summary','',0),
                              ('file','owner','B','file','Input','',0);
@@ -40,7 +40,7 @@ func TestReadMatrix(t *testing.T) {
 	)
 	for mask := range combinations {
 		id := fmt.Sprint(mask)
-		exec("INSERT INTO people VALUES(?,?,?,randomblob(32))", id, id+"@firm.example", mask&admin != 0)
+		exec("INSERT INTO people(id,email,admin,digest) VALUES(?,?,?,randomblob(32))", id, id+"@firm.example", mask&admin != 0)
 		if mask&direct != 0 {
 			exec("INSERT INTO direct_shares VALUES('chat',?)", id)
 		}

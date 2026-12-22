@@ -202,7 +202,7 @@ func share(r *request) (any, error) {
 		stmt = "DELETE FROM direct_shares WHERE resource=? AND person=?"
 		if add {
 			var allowed bool
-			if err := r.tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM cleared WHERE person=? AND resource=?)", target, id).Scan(&allowed); err != nil {
+			if err := r.tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM cleared c JOIN people u ON u.id=c.person WHERE c.person=? AND c.resource=? AND u.digest IS NOT NULL)", target, id).Scan(&allowed); err != nil {
 				return nil, err
 			}
 			if !allowed {

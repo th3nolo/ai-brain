@@ -3,7 +3,10 @@
 set -euo pipefail
 umask 077
 tmp=$(mktemp -d)
+[[ ${1:-tcp} == tcp || ${1:-tcp} == unix ]]
 pid=
+curl_opts=()
+endpoint=()
 stop_server() {
   if [[ -n "$pid" ]]; then
     kill -TERM "$pid" 2>/dev/null || true
@@ -13,20 +16,31 @@ stop_server() {
 }
 cleanup() {
   stop_server || true
-  rm -f "$tmp"/{db,db-wal,db-shm,log,response}
+  rm -f "$tmp"/{db,db-wal,db-shm,log,response,api.sock}
   rmdir "$tmp"
 }
 trap cleanup EXIT
 run_cli() { ./wallcheck -db "$tmp/db" "$@"; }
 start_server() {
   : >"$tmp/log"
-  ./wallcheck -db "$tmp/db" -listen 127.0.0.1:0 serve 2>"$tmp/log" &
+  endpoint=(-listen 127.0.0.1:0)
+  if [[ ${1:-} == unix ]]; then
+    endpoint=(-socket "$tmp/api.sock")
+    curl_opts=(--unix-socket "$tmp/api.sock")
+  fi
+  ./wallcheck -db "$tmp/db" "${endpoint[@]}" serve 2>"$tmp/log" &
   pid=$!
   for attempt in {1..100}; do
-    addr=$(awk '/listening on 127.0.0.1:/{print $NF}' "$tmp/log")
+    addr=$(awk '/listening on /{print $NF}' "$tmp/log")
     if [[ -n "$addr" ]]; then
-      base="http://$addr"
-      if curl -q --noproxy '*' --max-time 2 -fsS "$base/healthz" >/dev/null; then return; fi
+      if [[ ${1:-} == unix ]]; then
+        base="http://localhost"
+        [[ $(stat -c %a "$addr") == 660 ]]
+      else
+        base="http://$addr"
+        endpoint=(-listen "$addr")
+      fi
+      if curl -q --noproxy '*' "${curl_opts[@]}" --max-time 2 -fsS "$base/healthz" >/dev/null; then return; fi
     fi
     sleep 0.05
   done
@@ -35,7 +49,7 @@ start_server() {
 }
 request() {
   local status
-  status=$(printf 'Authorization: Bearer %s\n' "$1" | curl -q --noproxy '*' --max-time 10 -sS \
+  status=$(printf 'Authorization: Bearer %s\n' "$1" | curl -q --noproxy '*' "${curl_opts[@]}" --max-time 10 -sS \
     -H @- -H 'Content-Type: application/json' -X "$2" --data-binary "${5-}" \
     -o "$tmp/response" -w '%{http_code}' "$base/v1/$3")
   if [[ "$status" != "$4" ]]; then
@@ -48,7 +62,7 @@ admin=$(run_cli add-admin policy policy@firm.example)
 owner=$(run_cli add owner owner@firm.example)
 reader=$(run_cli add reader reader@firm.example)
 run_cli team deal owner reader
-start_server
+start_server "${1:-tcp}"
 for matter in A B; do
   request "$admin" PUT "matters/$matter" 200 '{"name":"Deal","client":"Example"}'
   request "$admin" PUT "matters/$matter/wall" 200 '{"mode":"open","emails":[],"expected_version":0}'
@@ -67,7 +81,7 @@ request "$admin" PUT analytics/catalog/worklog 200 '{"columns":["minutes","matte
 for person in owner reader; do
   request "$admin" PUT "analytics/grants/worklog/$person" 200 '{"ttl_seconds":600,"version":1}'
 done
-printf '%s\n' "$reader" | ./wallcheck -listen "$addr" ask 'Total minutes by matter from 2026-06-01 to 2026-06-30?' >"$tmp/response"
+printf '%s\n' "$reader" | ./wallcheck "${endpoint[@]}" ask 'Total minutes by matter from 2026-06-01 to 2026-06-30?' >"$tmp/response"
 jq -e '.rows == [{"group":"A","value":30}]' "$tmp/response" >/dev/null
 request "$owner" POST analytics/reports 200 "$(jq -c '{team:"deal",sql:.sql}' "$tmp/response")"
 report=$(jq -er .id "$tmp/response")
@@ -79,7 +93,7 @@ request "$admin" PUT matters/B/wall 200 '{"mode":"exclude","emails":["reader@fir
 request "$reader" GET "resources/$chat" 404
 echo '404  The detached source still protects the answer'
 stop_server
-start_server
+start_server "${1:-tcp}"
 request "$reader" GET "resources/$chat" 404
 jq -e '.=={"error":"not found"}' "$tmp/response" >/dev/null
 request "$owner" GET "resources/$chat" 200
