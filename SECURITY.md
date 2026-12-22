@@ -1,10 +1,12 @@
 # Wallcheck security review
 
-## Decision for 0.6.0
+## Decision for 0.12.0
 
 Use the package for staging on a dedicated Linux host. Production approval depends on the environment and the data owner. This repository review covers the Go API, SQLite policies, migrations, CLI, optional planner boundary, build inputs and service unit. It uses local fixtures and dependency checks. It does not certify a deployment, provide an independent penetration test or establish regulatory compliance.
 
 One tenant owns one OS identity and one private database. The service trusts its host, operator, clock, policy authority and declared sources. A process running as the service UID can manage identities and read the database. A process with only socket access still needs its own bearer token.
+
+Reader assessments are voluntary. [Learning impact reports](ANALYTICS.md#measuring-collective-learning-accuracy) require the active dataset steward and omit windows with fewer than three eligible readers. The database links verdicts to audit events, so operators with direct database access can associate them with accounts. Protect snapshots accordingly. No report can withdraw guidance.
 
 ## Findings and controls
 
@@ -22,9 +24,13 @@ One tenant owns one OS identity and one private database. The service trusts its
 
 The metric compiler consumes typed fields and fixed expressions. Facts, quality and reports always use the viewer's current access. A check reconciles counts and summed minutes for one resource against owner-supplied controls. Matched totals cannot detect offsetting mistakes, fraudulent input, an omitted resource or incorrect matter assignment. Checks do not authorize access. Review the steward, approved fields, declared sources and trustworthiness of the ingestion identity before relying on a result.
 
-Query IDs are random references. Only the original caller can record a correction, once per query. Feedback uses a fixed vocabulary. The administrative summary excludes user IDs, prompts and values. Administrators still have access to the separate audit history. Saved reports retain the selected metric version and fail closed on a version mismatch.
+Query IDs are random references. Only the original caller can record a correction, once per query. Feedback uses a fixed reason and can include a replacement constrained query for a personal plan. See [memory controls](ANALYTICS.md#personal-query-memory) for the v6 retention and database trust boundary. The administrative summary excludes user IDs, prompts and values. Administrators still have access to the separate audit history. Saved reports retain the selected metric version and fail closed on a version mismatch.
 
 The [reviewed context layer](CONTEXT.md) requires a current dataset grant and steward approval for the example and model paths. A revision is a change detector. The server always rechecks permissions and derives its own plan. Approved guidance cannot prove that an interpretation is correct. Keep questions free of client secrets and use only a trusted local runtime. Users with a dataset grant can still write constrained queries independently of guidance. Preview and execution both limit authorized input facts to 50,000. Monitor broader scan costs separately.
+
+## Retrieval and local agent clients
+
+Access checks run before candidate ranking. Selection IDs bind the caller, grant generation, wording, source and review. The server checks authorization again at use. Renewed grants invalidate previous selections. The [local MCP adapter](KNOWLEDGE.md#local-agent-access) offers evidence and a preview with restricted fields. Its token file grants the capabilities of the underlying account to any process that can read it. Run the client as a separate user with a dedicated least-privilege credential and trusted client configuration. Keep the service account, socket owner and deployment paths under operator control. Treat questions, approved plan metadata, responses and audit exports as confidential.
 
 ## Source analysis
 

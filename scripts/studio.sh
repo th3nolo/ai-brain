@@ -16,6 +16,16 @@ git -C "$INFRA_LENS_ROOT" --no-replace-objects archive "$pin" | tar -xf - -C "$w
 lens="$work/infra-lens/bin/infra-lens.mjs"
 revision=$(git rev-parse HEAD)
 ./wallcheck map "$revision" >"$work/source.json"
+./wallcheck -behavior map "$revision" >"$work/behavior.json"
+jq -e --arg revision "$revision" '
+  .wallcheck.behavior.revision==$revision and
+  any(.wallcheck.behavior.facts[]; .kind=="guard") and
+  any(.wallcheck.behavior.facts[]; .kind=="assertion" and (.links|length)>0)
+' "$work/behavior.json"
+jq -S 'del(.wallcheck.behavior)' "$work/behavior.json" >"$work/projected.json"
+jq -S . "$work/source.json" | cmp - "$work/projected.json"
+python3 tools/behavior/knowledge.py search "$work/behavior.json" 'admin resources' --json |
+  jq -e --arg revision "$revision" '.revision==$revision and (.evidence|length)>0'
 node "$lens" layout --spec "$work/source.json" --out "$work/infra-spec.json"
 node "$work/.agents/skills/infra-lens-onboarding/scripts/validate-spec.mjs" "$work/infra-spec.json" --strict
 jq -e --arg revision "$revision" '

@@ -1,6 +1,6 @@
 # Change planning with Wallcheck and infra-lens
 
-A developer can trace a request to its handler and check whether the same kind of map would have helped on past changes. The map and the replay share a single indexer. The data analyst, matter policy and audit APIs have no access to Git or this index. Both developer commands return before database initialization.
+A developer can trace a request to its handler and check whether the same kind of map would have helped on past changes. The map and the replay share a single indexer. The data analyst, matter policy and audit APIs have no access to Git or this index. Developer commands return before database initialization.
 
 ## Inspect the packaged map
 
@@ -40,6 +40,21 @@ node "$lens" blast-radius --spec dist/infra-spec.json --node analytics --json
 [The indexer](internal/engineering/index.go) parses non-test Go files in the root package. It indexes named functions and root SQL table and view declarations, then resolves cross-file function calls, literal route registrations, simple SQL name references and literal embeds. Only paths of embedded guidance are used. It skips tests, nested packages including the evaluator, arbitrary configuration, database files and working tree contents. The exporter emits selected identifiers, paths, literal route patterns and physical line numbers. Treat those as source information with the same audience as the repository.
 
 The result is an authored [infra-lens](https://github.com/th3nolo/infra-lens) v2.3 source view. The `wallcheck.links` extension records individual sites and definitions. The validator checks the view structure. Wallcheck checks the cited symbols against physical lines in the same Git blobs before emitting a graph. An embed points to the start of its file. The indexer omits indirect calls and method dispatch. SQL patterns can miss dynamic statements or match comments. Local reachability, branch conditions, trigger execution and authorization require independent review.
+
+## Look up behavioral evidence
+
+From the repository root, run the optional export and search with Python 3.12 or newer.
+
+```sh
+umask 077
+mkdir -p dist
+./wallcheck -behavior map >dist/behavior.json
+python3 tools/behavior/knowledge.py search dist/behavior.json 'admin resources 404'
+```
+
+In the combined archive use the binary from a trusted Wallcheck checkout directory and point Python to the packaged `engineering/knowledge.py`. The exporter reads committed Go files, including root tests only when explicitly enabled. It records a limited expression vocabulary, status checks and matching handler references in `wallcheck.behavior`. A placeholder denotes omitted values. No raw fixture or request contents enter this map. The default map, replay inputs and API stay unchanged. This is static evidence and can miss indirect control flow.
+
+See `tools/behavior/README.md` in the source tree, or `engineering/BEHAVIOR.md` in the archive, for the optional infra-lens indexer. Its allowlisted code, test and document excerpts require the same permissions as the source repository.
 
 ## What the experiment measures
 

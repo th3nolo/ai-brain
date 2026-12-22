@@ -134,9 +134,9 @@ export class Workspace {
     const source = this.files.get(sourceId) ?? this.projects.get(sourceId);
     if (!chat || !source || chat.owner !== user || !this.inspect(user, chatId).allowed ||
         !this.inspect(user, sourceId).allowed) return false;
-    const matters = this.required(source, true);
-    if (!matters.every(id => this.cleared(user, id))) return false;
-    for (const id of matters) chat.history.add(id);
+    // Browsing can hide files. Attaching consumes the entire project.
+    if (source.kind === 'project' && !source.files.every(id => this.inspect(user, id).allowed)) return false;
+    for (const id of this.required(source, true)) chat.history.add(id);
     chat.sources.add(sourceId);
     return true;
   }

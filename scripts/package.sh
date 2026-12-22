@@ -13,9 +13,11 @@ root=$work/$name
 mkdir -p "$root/deploy" "$root/guidance"
 install -m 0644 guidance/{knowledge,runbook}.md guidance/domains.json "$root/guidance"
 install -m 0755 wallcheck deploy/install.sh "$root"
-install -m 0644 README.md SECURITY.md ANALYTICS.md CONTEXT.md ENGINEERING.md API.md "$root"
+install -m 0644 README.md SECURITY.md ANALYTICS.md CONTEXT.md KNOWLEDGE.md ENGINEERING.md API.md "$root"
+mkdir "$root/engineering"
+install -m 0644 tools/behavior/{behavior.py,knowledge.py,harvest.mjs,graph.mjs,package.json,package-lock.json,test_behavior.py} "$root/engineering"
+install -m 0644 tools/behavior/README.md "$root/engineering/BEHAVIOR.md"
 if [[ -n ${INFRA_LENS_ROOT:-} ]]; then
-  mkdir "$root/engineering"
   install -m 0644 dist/{infra-spec.json,wallcheck-studio.html,replay.json,LICENSE.infra-lens} "$root/engineering"
 fi
 install -m 0644 deploy/{README.md,wallcheck.service,wallcheck.conf} "$root/deploy"

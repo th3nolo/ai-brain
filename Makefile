@@ -27,11 +27,13 @@ security: build
 
 evals:
 	mkdir -p dist
-	@status=0; go test -tags '$(TAGS)' -race -count=1 -json -run '^Test(Metric|AnalystTrials)' ./... >dist/metric-evals.jsonl || status=$$?; \
+	@status=0; go test -tags '$(TAGS)' -race -count=1 -json -run '^Test(Metric|AnalystTrials|Knowledge)' ./... >dist/metric-evals.jsonl || status=$$?; \
 	jq -s --arg revision "$$(git rev-parse HEAD 2>/dev/null || echo local)" --arg version "$(VERSION)" -f scripts/scorecard.jq dist/metric-evals.jsonl >dist/analyst-scorecard.json || exit 1; \
 	if test "$$status" -ne 0; then cat dist/metric-evals.jsonl; exit "$$status"; fi
 	jq -e '.cases>=15 and .verdicts.pass==.cases and .attempts==(.cases*3)' dist/analyst-scorecard.json
 	test "$$(grep -c '"Action":"pass".*"Test":"TestMetricEvaluations/' dist/metric-evals.jsonl)" -ge 24
+	jq -s --arg revision "$$(git rev-parse HEAD 2>/dev/null || echo local)" -f scripts/knowledge-scorecard.jq dist/metric-evals.jsonl >dist/knowledge-scorecard.json
+	jq -e '.cases>=22 and .passed==.cases' dist/knowledge-scorecard.json
 
 studio: build
 	bash scripts/studio.sh

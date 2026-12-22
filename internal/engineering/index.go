@@ -13,8 +13,9 @@ import (
 )
 
 type graph struct {
-	Symbols map[string][]string `json:"symbols"`
-	Links   []link              `json:"links"`
+	Behavior *behaviorIndex      `json:"behavior,omitempty"`
+	Symbols  map[string][]string `json:"symbols"`
+	Links    []link              `json:"links"`
 }
 
 type link struct {

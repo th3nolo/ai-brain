@@ -2,11 +2,19 @@
 
 A Linux service for enforcing legal matter restrictions on files, projects, conversations, retrieval, and shared analytics. It runs as a single Go binary with an embedded SQLite schema. The server starts empty and uses its own identities, grants, and policy records.
 
-[Install the Linux package](#one-linux-package) · [Security review](SECURITY.md) · [Run the service](#run-the-service) · [HTTP API](API.md) · [Analytics and questions](ANALYTICS.md) · [Analyst guidance](CONTEXT.md) · [Engineering map and replay](ENGINEERING.md) · [Linux operations](deploy/README.md) · [Optional browser simulator](https://th3nolo.github.io/ethical-walls-poc/)
+[Install the Linux package](#one-linux-package) · [Security review](SECURITY.md) · [Run the service](#run-the-service) · [HTTP API](API.md) · [Analytics and questions](ANALYTICS.md) · [Analyst guidance](CONTEXT.md) · [Knowledge tools and MCP](KNOWLEDGE.md) · [Engineering map and replay](ENGINEERING.md) · [Linux operations](deploy/README.md) · [Optional browser simulator](https://th3nolo.github.io/ethical-walls-poc/)
 
 ## One Linux package
 
-Wallcheck 0.6.0 ships the ethical wall service, governed analytics and question CLI together. Both APIs use the same account, transaction, audit log and SQLite database. The package includes a systemd unit, service account definition, installer, documentation and build metadata. Production mode uses a Unix socket. The browser simulator remains a separate learning aid.
+Wallcheck 0.12.0 ships the ethical wall service, governed analytics and question CLI together. Both APIs use the same account, transaction, audit log and SQLite database. The package includes a systemd unit, service account definition, installer, documentation and build metadata. Production mode uses a Unix socket. The browser simulator remains a separate learning aid.
+
+[Governed retrieval](KNOWLEDGE.md) returns cited plans under the reader’s current grants. The same binary includes an optional local MCP adapter for evidence and plan previews. Readers can forget private mappings. See the [design references](KNOWLEDGE.md#design-references) for the engineering articles behind the implementation.
+
+[Local embedding search](ANALYTICS.md#local-embedding-search) suggests an authorized query for unfamiliar phrasing. Review the SQL before confirming a match. [Confirmed matches and corrections](ANALYTICS.md#learning-from-confirmations) teach private memory and leave shared guidance under steward control.
+
+[Collective learning](ANALYTICS.md#collective-proposals-from-recurring-corrections) proposes matching corrections from three or more consenting users for steward review. [Impact reports](ANALYTICS.md#measuring-collective-learning-accuracy) compare approved and previous calculations against reader assessments and flag regressions.
+
+[Semantic memory](ANALYTICS.md#semantic-memory-and-organization-sharing) recognizes supported paraphrases and lets stewards approve nominated plans for the organization. Back up before upgrading to schema v11.
 
 Build on Linux with a current patched Go toolchain, GCC, Make, Bash, binutils, GNU tar, gzip, curl and jq. From a checkout, run the following commands.
 
@@ -19,7 +27,9 @@ The build verifies a clean staged installation by running the end-to-end scenari
 
 ## Which files might a change affect?
 
-The CI package includes an offline [infra-lens](https://github.com/th3nolo/infra-lens) map in `engineering/wallcheck-studio.html` and a paired replay in `engineering/replay.json`. Select an HTTP handler to inspect references to other service files. These tools work from committed source and run separately from customer requests. No schema migration is needed from 0.5.0.
+The CI package includes an offline [infra-lens](https://github.com/th3nolo/infra-lens) map in `engineering/wallcheck-studio.html` and a paired replay in `engineering/replay.json`. Select an HTTP handler to inspect references to other service files. These tools work from committed source and run separately from customer requests. The developer tools do not open the database. Upgrading the service from 0.5.0 or 0.6.0 migrates schema v5 to v11.
+
+For test expectations, HTTP response contracts and guard conditions, run `./wallcheck -behavior map` from a full checkout. The [behavioral evidence guide](ENGINEERING.md#look-up-behavioral-evidence) covers local search and the optional infra-lens connector.
 
 From a full checkout, run `./wallcheck map` for the source graph or `./wallcheck replay` to repeat the comparison. The first four merges yielded seven correct file picks out of twelve with references and two with names alone. Uniform selection would average about six. This small test measures file selection only. See the [method, limitations and combined build](ENGINEERING.md) to reproduce the experiment or try a local model.
 
@@ -33,6 +43,7 @@ From a full checkout, run `./wallcheck map` for the source graph or `./wallcheck
 - The nao [analytics evaluation guide](https://getnao.io/blog/analytics-agent-benchmark-context-stack/) and [context benchmark](https://getnao.io/blog/context-impact-analytics-agent/) inspired independent SQL comparisons, compact context and actionable result differences.
 - Pavlina Mitsou and Jonathan Warburton’s [Spotify Engineering article about domain expertise](https://engineering.atspotify.com/2026/6/encoding-your-domain-expert-the-context-layer-behind-spotifys-data-assistant) inspired stewardship of example pairs, scoped schema descriptions and health signals.
 - Sayam Bohra, Haotian Mi and Victor Huang at Grab Engineering described [replaying merged changes to evaluate a knowledge base](https://engineering.grab.com/replaying-merged-changes-knowledge-base-coding-agents-better). Their paired design inspired the historical file selection experiment.
+- [Cerebras Engineering](https://www.cerebras.ai/blog/how-we-built-our-knowledge-base) inspired the offline evidence schema, contextual snippets and rank fusion used in behavioral search.
 - Manuel Parra’s [infra-lens](https://github.com/th3nolo/infra-lens) provides the map format, path and impact queries, validator and offline Studio.
 
 Wallcheck is an independent project. It has no affiliation with the companies above. No external AI subscription is required.

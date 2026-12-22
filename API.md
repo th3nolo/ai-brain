@@ -80,3 +80,7 @@ Repeated identical work events do not create a second ingestion event. Audit exp
 | 503 | Service busy or database operation failed |
 
 `GET /healthz` checks database connectivity. It discloses no account or resource information.
+
+## Knowledge and private memory
+
+Use [POST /v1/analytics/knowledge](KNOWLEDGE.md#find-a-calculation) to find authorized evidence and [DELETE /v1/analytics/memory](KNOWLEDGE.md#forget-private-mappings) to clear the caller's live mappings. The latter accepts no body or query parameters. Both require a bearer token and write an audit event.

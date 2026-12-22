@@ -114,7 +114,11 @@ var needsReview = failure{409, "domain guidance needs a current steward review"}
 func questionKey(q string) string { return strings.TrimRight(normalize(q), "?.! ") }
 
 func routeDomain(q string) (domain, string, error) {
-	if len(q) > 512 || questionKey(q) == "" {
+	if len(q) > 512 {
+		return domain{}, "", invalid
+	}
+	key := questionKey(q)
+	if key == "" {
 		return domain{}, "", invalid
 	}
 	if _, err := parseQuestion(q); err != unsupportedQuestion {
@@ -124,11 +128,11 @@ func routeDomain(q string) (domain, string, error) {
 		return domain{}, "", err
 	}
 	var selected domain
-	tokens := words.FindAllString(questionKey(q), -1)
+	tokens := words.FindAllString(key, -1)
 	// Exact reviewed examples resolve multi-domain phrasing deterministically.
 	for _, d := range domains {
 		for _, e := range d.Examples {
-			if questionKey(e.Question) == questionKey(q) {
+			if questionKey(e.Question) == key {
 				return d, e.ID, nil
 			}
 		}
@@ -145,18 +149,30 @@ func routeDomain(q string) (domain, string, error) {
 			break
 		}
 	}
-	if selected.ID == "" {
-		return domain{}, "", uncovered
+	if selected.ID != "" {
+		return selected, "", nil
 	}
-	return selected, "", nil
+	if p, ok := semanticIntent(q); ok {
+		for _, d := range domains {
+			m, _ := metricByID(d.Metric)
+			if m.Dataset == p.dataset && m.syntax == p.metric {
+				return d, "", nil
+			}
+		}
+	}
+	return domain{}, "", uncovered
 }
 
 type bundle struct {
+	grantGeneration []byte
+	validUntil      int64
 	domain
 	Schema        dataset `json:"schema"`
 	Revision      string  `json:"revision"`
 	ReviewVersion int64   `json:"review_version"`
-	Exact         string  `json:"exact,omitempty"`
+	Memory        bool    `json:"memory,omitempty"`
+	remembered    rememberedPlan
+	Exact         string `json:"exact,omitempty"`
 }
 type domainReview struct {
 	Bundle   bundle         `json:"bundle"`
@@ -260,6 +276,45 @@ func inspectDomain(r *request, d domain, forUser bool) (domainReview, error) {
 	default:
 		v.Status = "active"
 		v.Expires = reviewed + int64(reviewLifetime/time.Second)
+		if forUser {
+			v.Bundle.validUntil = min(v.Expires, a.Expires)
+			err := r.tx.QueryRowContext(r.Context(), "SELECT generation FROM grant_generations WHERE dataset=? AND person=?", ds.Name, r.user).Scan(&v.Bundle.grantGeneration)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return domainReview{}, err
+			}
+			if len(v.Bundle.grantGeneration) != 16 {
+				return domainReview{}, forbidden
+			}
+			r.requireCurrent(v.Bundle.validUntil)
+		}
+	}
+	return v, nil
+}
+
+func domainByID(id string) (domain, bool) {
+	for _, d := range domains {
+		if d.ID == id {
+			return d, true
+		}
+	}
+	return domain{}, false
+}
+
+// Steward identity is required even when reviewing a pending or withdrawn domain.
+func stewardReview(r *request) (domainReview, error) {
+	if !r.admin {
+		return domainReview{}, forbidden
+	}
+	d, ok := domainByID(r.PathValue("domain"))
+	if !ok {
+		return domainReview{}, missing
+	}
+	v, err := inspectDomain(r, d, false)
+	if err != nil {
+		return domainReview{}, err
+	}
+	if v.Steward != r.user {
+		return domainReview{}, forbidden
 	}
 	return v, nil
 }
@@ -276,38 +331,33 @@ func reviewDomain(r *request) (any, error) {
 	if r.decode(&input) != nil || input.Expected == nil || input.Approve == nil || input.Revision == "" {
 		return nil, invalid
 	}
-	for _, d := range domains {
-		if d.ID != r.PathValue("domain") {
-			continue
-		}
-		v, err := inspectDomain(r, d, false)
-		if err != nil {
-			return nil, err
-		}
-		if v.Steward != r.user {
-			return nil, forbidden
-		}
-		b := v.Bundle
-		if *input.Expected != b.ReviewVersion || input.Revision != b.Revision || (v.Status == "unavailable" && *input.Approve) {
-			return nil, needsReview
-		}
-		_, err = r.tx.ExecContext(r.Context(), `INSERT INTO guidance_reviews
+	v, err := stewardReview(r)
+	if err != nil {
+		return nil, err
+	}
+	b := v.Bundle
+	if *input.Expected != b.ReviewVersion || input.Revision != b.Revision || (v.Status == "unavailable" && *input.Approve) {
+		return nil, needsReview
+	}
+	_, err = r.tx.ExecContext(r.Context(), `INSERT INTO guidance_reviews
  SELECT ?,dataset,version,?,?,?,unixepoch(),? FROM dataset_reviews WHERE dataset=?
  ON CONFLICT(domain) DO UPDATE SET dataset_version=excluded.dataset_version,revision=excluded.revision,
  version=excluded.version,reviewer=excluded.reviewer,reviewed_at=excluded.reviewed_at,approved=excluded.approved`,
-			d.ID, b.Revision, b.ReviewVersion+1, r.user, *input.Approve, b.Schema.Name)
-		if err != nil {
-			return nil, err
-		}
-		out := map[string]any{"revision": b.Revision, "version": b.ReviewVersion + 1, "approved": *input.Approve}
-		err = audit(r.tx, r.user, "analytics.guidance", d.ID, out)
-		return out, err
+		b.ID, b.Revision, b.ReviewVersion+1, r.user, *input.Approve, b.Schema.Name)
+	if err != nil {
+		return nil, err
 	}
-	return nil, missing
+	out := map[string]any{"revision": b.Revision, "version": b.ReviewVersion + 1, "approved": *input.Approve}
+	err = audit(r.tx, r.user, "analytics.guidance", b.ID, out)
+	return out, err
 }
 
 func userBundle(r *request, question string) (bundle, error) {
 	d, id, err := routeDomain(question)
+	fromMemory := err == uncovered
+	if fromMemory {
+		d, err = rememberedDomain(r, question)
+	}
 	if err != nil {
 		return bundle{}, err
 	}
@@ -322,6 +372,14 @@ func userBundle(r *request, question string) (bundle, error) {
 	b.Exact = id
 	if id != "" && !slices.ContainsFunc(b.Examples, func(e workedExample) bool { return e.ID == id }) {
 		return bundle{}, forbidden
+	}
+	if id == "" {
+		if err := b.recall(r, question); err != nil {
+			return bundle{}, err
+		}
+	}
+	if fromMemory && !b.Memory {
+		return bundle{}, uncovered
 	}
 	return b, nil
 }
@@ -385,10 +443,15 @@ func listDomains(r *request) (any, error) {
 }
 
 type guidanceTrace struct {
-	Method        string `json:"method"`
-	Revision      string `json:"revision"`
-	ReviewVersion int64  `json:"review_version"`
-	Example       string `json:"example,omitempty"`
+	SourceGeneration string `json:"source_generation,omitempty"`
+	Generation       string `json:"generation,omitempty"`
+	fingerprint      []byte
+	semantic         []byte
+	Learning         string `json:"learning,omitempty"`
+	Method           string `json:"method"`
+	Revision         string `json:"revision"`
+	ReviewVersion    int64  `json:"review_version"`
+	Example          string `json:"example,omitempty"`
 }
 
 func (b bundle) allows(p plan) bool {
@@ -404,6 +467,9 @@ func (b bundle) allows(p plan) bool {
 }
 
 func resolveGuidance(r *request, in queryInput) (plan, *guidanceTrace, error) {
+	if in.Match != "" {
+		return resolveMatch(r, in)
+	}
 	if in.IncludePII {
 		return plan{}, nil, forbidden
 	}
@@ -413,7 +479,7 @@ func resolveGuidance(r *request, in queryInput) (plan, *guidanceTrace, error) {
 	}
 	trace := &guidanceTrace{Revision: b.Revision, ReviewVersion: b.ReviewVersion}
 	if b.Exact != "" {
-		if in.Proposal != "" || in.Revision != "" || in.ReviewVersion != 0 {
+		if in.hasProposal() {
 			return plan{}, nil, invalid
 		}
 		for _, e := range b.Examples {
@@ -424,6 +490,15 @@ func resolveGuidance(r *request, in queryInput) (plan, *guidanceTrace, error) {
 			}
 		}
 		return plan{}, nil, forbidden
+	}
+	if b.Memory {
+		if in.hasProposal() {
+			return plan{}, nil, failure{409, "question already remembered, retry without a proposal"}
+		}
+		trace.Method = b.remembered.route
+		trace.Learning = b.remembered.learning
+		trace.Generation = b.remembered.generation
+		return b.remembered.plan, trace, nil
 	}
 	if in.Proposal == "" {
 		return plan{}, nil, unsupportedQuestion
@@ -438,6 +513,8 @@ func resolveGuidance(r *request, in queryInput) (plan, *guidanceTrace, error) {
 	if !b.allows(p) {
 		return plan{}, nil, forbidden
 	}
+	trace.fingerprint = b.remembered.fingerprint
+	trace.semantic = b.remembered.semantic
 	trace.Method = "proposal"
 	return p, trace, nil
 }

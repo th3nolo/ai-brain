@@ -36,11 +36,20 @@ var (
 
 type request struct {
 	*http.Request
-	tx    *sql.Tx
-	user  string
-	admin bool
-	body  []byte
+	tx            *sql.Tx
+	user          string
+	admin         bool
+	body          []byte
+	evidenceUntil int64  // Earliest deadline of a plan exposed by this transaction.
+	secret        []byte // Lazy memory key, scoped to this transaction.
 }
+
+func (r *request) requireCurrent(until int64) {
+	if r.evidenceUntil == 0 || until < r.evidenceUntil {
+		r.evidenceUntil = until
+	}
+}
+
 type endpoint func(*request) (any, error)
 
 func api(db *sql.DB) http.Handler {
@@ -88,8 +97,16 @@ func api(db *sql.DB) http.Handler {
 	handle("DELETE /v1/analytics/grants/{dataset}/{person}", datasetGrant)
 	handle("PUT /v1/resources/{id}/events/{event}", ingestWork)
 	handle("GET /v1/analytics/domains", listDomains)
+	handle("POST /v1/analytics/learnings", nominate)
+	handle("GET /v1/analytics/domains/{domain}/learnings", listLearnings)
+	handle("GET /v1/analytics/domains/{domain}/impact", learningImpact)
+	handle("PUT /v1/analytics/evaluations/{query}", evaluatePlan)
+	handle("PUT /v1/analytics/domains/{domain}/learnings/{learning}", decideLearning)
 	handle("GET /v1/analytics/outcomes", analystOutcomes)
 	handle("PUT /v1/analytics/domains/{domain}", reviewDomain)
+	handle("POST /v1/analytics/matches", listMatches)
+	handle("POST /v1/analytics/knowledge", retrieveKnowledge)
+	handle("DELETE /v1/analytics/memory", forgetMemory)
 	handle("POST /v1/analytics/context", getContext)
 	handle("POST /v1/analytics/plan", previewPlan)
 	handle("POST /v1/analytics/query", queryAnalytics)
@@ -232,7 +249,11 @@ func execute(db *sql.DB, r *http.Request, fn endpoint) (any, error) {
 			return nil, err
 		}
 	}
-	if expires <= time.Now().Unix() {
+	now := time.Now().Unix()
+	if req.evidenceUntil != 0 && req.evidenceUntil <= now {
+		return nil, needsReview
+	}
+	if expires <= now {
 		return nil, unauthorized
 	}
 	if err = tx.Commit(); err != nil {

@@ -1,8 +1,6 @@
 package main
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"strconv"
 	"strings"
 )
@@ -51,9 +49,7 @@ func createResource(r *request) (any, error) {
 	if err := r.tx.QueryRowContext(ctx, "SELECT 1 FROM clearance WHERE person=? AND matter=?", r.user, input.Matter).Scan(&one); err != nil {
 		return nil, err
 	}
-	var raw [16]byte
-	rand.Read(raw[:])
-	id := hex.EncodeToString(raw[:])
+	id := newID()
 	_, err := r.tx.ExecContext(ctx, `INSERT INTO resources(id,owner,matter,kind,title,body,restricted)
  VALUES(?,?,?,?,?,?,?)`, id, r.user, input.Matter, input.Kind, input.Title, input.Body, input.Restricted)
 	if err != nil {
