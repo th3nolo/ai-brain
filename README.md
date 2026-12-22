@@ -71,6 +71,7 @@ The default database is `state/wallcheck.db`. The server binds to loopback only.
 ## Verification and scope
 
 - `make test` checks formatting and module integrity, runs Go vet, and executes the [integration tests](service_test.go) under the race detector. Tests include concurrent policy writes, rollback on audit failure, and access after restarting.
+- The [SQL policy test](policy_test.go) checks 1,152 combinations of two walls, direct and team grants, team membership, admin status, and source removal.
 - `make simulator` runs the optional Node.js tests for the [standalone simulator](docs/). GitHub Pages uses fictional data and its own JavaScript implementation. The Go service never trusts browser decisions or serves fixture data.
 - A [systemd unit](deploy/wallcheck.service) and [operations guide](deploy/README.md) cover local installation, credential rotation, backup, and restore.
 
