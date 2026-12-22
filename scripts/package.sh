@@ -14,10 +14,15 @@ mkdir -p "$root/deploy" "$root/guidance"
 install -m 0644 guidance/{knowledge,runbook}.md guidance/domains.json "$root/guidance"
 install -m 0755 wallcheck deploy/install.sh "$root"
 ln "$root/wallcheck" "$root/ai-brain"
-install -m 0644 README.md RESTRICTED.md BRAIN.md RESEARCH.md SECURITY.md ANALYTICS.md CONTEXT.md KNOWLEDGE.md ENGINEERING.md API.md "$root"
+install -m 0644 README.md GUIDE.md RESTRICTED.md BRAIN.md RESEARCH.md SECURITY.md ANALYTICS.md CONTEXT.md KNOWLEDGE.md ENGINEERING.md API.md "$root"
 mkdir "$root/engineering"
 install -m 0644 tools/behavior/{behavior.py,contracts.py,runner.py,contracts.mjs,knowledge.py,harvest.mjs,graph.mjs,package.json,package-lock.json,test_behavior.py} "$root/engineering"
-install -m 0644 dist/company-scorecard.json "$root/engineering"
+install -m 0644 dist/company-scorecard.json "$root"
+# Keep offline guides linked to one another. Source references go to the
+# revision that produced this package when a complete checkout is available.
+revision=$(git rev-parse --verify HEAD 2>/dev/null || printf main)
+[[ $revision == main || $revision =~ ^[0-9a-f]{40}$ ]]
+sed -i -E "s@\\]\\((([a-zA-Z0-9_./-]+\\.(go|sql|sh)|test/[a-zA-Z0-9_-]+\\.json|internal/engineering/cases\\.json|tools/behavior/README\\.md)(#[a-z0-9-]+)?)\\)@](https://github.com/th3nolo/ai-brain/blob/$revision/\\1)@g" "$root"/*.md
 install -m 0644 tools/behavior/README.md "$root/engineering/BEHAVIOR.md"
 if [[ -n ${INFRA_LENS_ROOT:-} ]]; then
   install -m 0644 dist/{infra-spec.json,wallcheck-studio.html,replay.json,LICENSE.infra-lens} "$root/engineering"
@@ -36,7 +41,7 @@ install -m 0644 "$(go list -m -f '{{.Dir}}' github.com/mattn/go-sqlite3)/LICENSE
   readelf -lW ./wallcheck | grep -Eq 'GNU_STACK .* RW '
   readelf -h ./wallcheck | grep -Eq 'Type: +DYN'
   shopt -s nullglob
-  sha256sum ai-brain wallcheck install.sh *.md BUILDINFO LICENSE.* deploy/* guidance/* engineering/* >MANIFEST.sha256
+  sha256sum ai-brain wallcheck install.sh company-scorecard.json *.md BUILDINFO LICENSE.* deploy/* guidance/* engineering/* >MANIFEST.sha256
 )
 archive="$name.tar.gz"
 tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$work" -cf - "$name" | gzip -n >"$work/$archive"

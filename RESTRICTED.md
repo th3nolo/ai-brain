@@ -1,12 +1,14 @@
-# Restricted resources and analytics
+# AI Brain access controls for restricted records
 
-## Optional restricted resources
+This optional module serves teams managing files, projects and conversations with access rules that follow the material. For a policy or decision that everyone in a team can read, start with the [team guide](GUIDE.md). For a restricted document, keep its original audience and check the [record access example](https://th3nolo.github.io/ai-brain/restricted.html).
+
+## How a record inherits restrictions
 
 The [Harvey engineering article](https://www.harvey.ai/blog/building-ethical-wall-enforcement-into-harvey) inspired the source-history safeguards in the restricted-resource subsystem. These controls apply to the separate files, projects and conversations API. Publishing content into a team knowledge space is an explicit act by a steward. Never use it to broaden a source audience.
 
 A reader must have a resource grant **and** clearance for **every** matter attached to the work.
 
-Consider a conversation filed under matter A that quotes a file from matter B. Removing the attachment leaves the quote in the answer. Wallcheck keeps B in the conversation’s history. If a wall later blocks a reader from B, even a previously shared link returns the same 404 as an unknown ID.
+Consider a conversation filed under matter A that quotes a file from matter B. Removing the attachment leaves the quote in the answer. AI Brain keeps B in the conversation’s history. If a wall later blocks a reader from B, even a previously shared link returns the same 404 as an unknown ID.
 
 The [SQL views and trigger](schema.sql) make this rule explicit.
 
@@ -20,25 +22,9 @@ The [SQL views and trigger](schema.sql) make this rule explicit.
 | Share work | Check direct recipients immediately. Resolve team membership and recheck current clearance on every open. |
 | Retrieve model inputs | Filter before ranking, then rejoin the access view before returning any text. |
 
-## Ask a question under the same walls
+## Reporting on restricted work
 
-The [analytics service](ANALYTICS.md) combines live resource metadata with imported work events. Ask “Total minutes by matter?” or use a constrained SELECT. Each query returns the validated SQL and current results. An optional local Ollama model can translate broader questions.
-
-A new dataset is closed until an administrator approves columns and issues a time-limited grant. Reports store a query definition. Each viewer gets fresh results filtered by their own access, including every wall inherited from removed sources.
-
-## When can a team trust a number?
-
-A file with two work entries is **one resource**, **two events** and the **sum of their minutes**. The [metric registry](metrics.go) defines each quantity once. The question client, named metrics, SQL and reports share those definitions. Each answer carries its units, steward, data sources, current review version and quality status.
-
-For a closed reporting period, an owner can reconcile event counts and minute totals against source records. Strict reports require fresh checks on every readable resource in scope, including resources with zero events. Late entries invalidate coverage. A viewer’s answer and quality status both follow the ethical walls.
-
-See the [reconciliation walkthrough](ANALYTICS.md#reconcile-a-closed-period) and the [fixed business evaluations](metrics_test.go). `make evals` runs 24 questions with known answers and their SQL replays. CI retains the results with the tested revision. This measures the supplied scenarios. It cannot predict accuracy for a different company’s terminology or data.
-
-## Who approves an analyst’s examples?
-
-The [guidance workflow](CONTEXT.md) separates counting resources, counting work entries and summing minutes. A dataset steward inspects the actual schema and example queries before enabling a domain. Exact matches run without a model. The optional planner sees one approved domain at a time. A query preview rechecks access and the 50,000-fact input budget without releasing results.
-
-Guidance starts disabled on upgrade. The built-in grammar, metric API and existing reports remain available under their existing grants and the new input limit. The [analyst scorecard](CONTEXT.md#reading-the-scorecard) adds 15 cases with three trials each. CI compares results with separate SQL and tests when to ask for clarification or decline.
+The [analytics module](ANALYTICS.md) can count accessible resources and work entries or sum recorded minutes. The report owner shares a definition and every viewer receives a fresh calculation under their own grants. For reporting periods, see [reconciliation](ANALYTICS.md#reconcile-a-closed-period).
 
 ## Run the service
 
@@ -57,11 +43,11 @@ For a persistent instance, provision local identities once. These examples keep 
 
 ```sh
 make build
-admin=$(./wallcheck add-admin policy policy@firm.example)
-owner=$(./wallcheck add maya maya@firm.example)
-reader=$(./wallcheck add leo leo@firm.example)
-./wallcheck team deal maya leo
-./wallcheck serve &
+admin=$(./ai-brain add-admin policy policy@firm.example)
+owner=$(./ai-brain add maya maya@firm.example)
+reader=$(./ai-brain add leo leo@firm.example)
+./ai-brain team deal maya leo
+./ai-brain serve &
 pid=$!
 ```
 

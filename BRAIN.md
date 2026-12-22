@@ -1,10 +1,14 @@
-# AI Brain
+# AI Brain quickstart and research API
+
+[Team guide](GUIDE.md) · [HTTP reference](API.md) · [Deployment](deploy/README.md)
+
+This example takes a support question through publication, review and withdrawal. Sam owns the Support space. Pat asks the question and proposes the answer. An administrator sets up the space without gaining access to its records.
 
 An employee asks “How long is the Nimbus refund window?” The result should show the controlling source, its revision, the passage and the team member responsible for it. If two reviewed answers disagree, the employee needs to know which team to ask. If the source disappears, the answer should disappear with it.
 
 ## Try it with a clean workspace
 
-Use Bash, curl and jq on a private Linux development machine. Build from the project root with `make build` or enter the unpacked release directory. The following example runs on a new empty database and a private Unix socket. It uses fictional data and a dedicated team. Keep credentials out of logs and disable shell tracing.
+Use Bash, curl and jq on a private Linux development machine. Build from the project root with `make build` or enter the unpacked release directory. The following example runs on a new empty database and a private Unix socket. It uses fictional data and a dedicated team. Run the two Bash blocks in order in the same shell. Keep credentials out of logs and disable shell tracing.
 
 ```bash
 set -euo pipefail
@@ -38,7 +42,7 @@ question='How long is the Nimbus refund window?'
 printf '%s\n' "$reader" | ./ai-brain -socket "$work/api.sock" research "$question"
 ```
 
-The response is `evidence`. The text is an excerpt from a specific source. Open the original when deciding whether to use it. An exact reviewed answer takes precedence on the next lookup.
+The response status is `evidence`. The text is an excerpt from a specific source. Read `evidence[0].excerpt` and check `source`, `revision` and `passage` before relying on it. The example link is fictional. Use `GET /v1/brain/sources/{id}` to open the stored text. After Sam approves Pat’s proposal, the same question returns the approved answer. Withdrawing the policy then removes the answer.
 
 ```bash
 proposal=$(jq -nc --arg id "$source_id" --arg q "$question" \
@@ -69,11 +73,19 @@ All paths below are relative to `/v1/brain`. Use one bearer token per person, JS
 | `PUT spaces/{space}/sources/{origin}/{external}` | The current steward publishes a complete document revision or a withdrawal. Use stable origin and external identifiers. |
 | `GET sources/{id}` | Read current, unexpired passages in order. Check the revision before relying on an older citation. |
 | `POST research` | Send `question` and optionally `space`, `kind`, `limit` or `if_snapshot`. The default is five sources, maximum ten. A snapshot mismatch returns 409. |
-| `POST memories` | A reader proposes an answer tied to the exact source ID, revision and passage. The proposal is visible to the space steward. It is private to the review process until approval. |
+| `POST memories` | A reader other than the steward proposes an answer of up to 2,048 bytes tied to the exact source ID, revision and passage. The proposal is visible to the space steward. It is private to the review process until approval. |
 | `GET spaces/{space}/reviews` | The steward sees up to 25 pending answers alongside the original evidence. Resolve earlier items to drain the queue. |
 | `PUT memories/{id}` | The steward sends `revision` and `state` of `approved` or `retired`. Authors cannot approve their own work. Retirement is final. |
 
 The steward decides whether text is correct, safe for the whole space and still supported by its citation. Review is a human judgment. Never include material from a narrower audience in a proposal. Audit events record actions, status and identifiers without the question, answer or source body.
+
+### Integrate a source
+
+For a support wiki, use a stable page key such as `wiki/nimbus`. Keep the document identifier stable if the title changes. Make the steward responsible for comparing upstream readers with space membership.
+
+1. Publish the current policy with a revision and an expiry that reflect the time you can guarantee its freshness. Record the returned source ID.
+2. When a policy changes, publish a complete higher revision. Ask a reader to propose the replacement answer from the new passage and send it to the steward for review.
+3. When a page is deleted, send a higher revision with `withdraw` set to `true`. Check that the previous passage and answer are unavailable. After an upstream outage, reconcile deletions and audience changes before resuming ingestion.
 
 ### Ingestion
 
@@ -104,6 +116,6 @@ printf '%s\n' "$reader" | ./ai-brain -socket "$socket" -model "$approved_local_m
 WALLCHECK_TOKEN_FILE="$private_token_file" ./ai-brain -socket "$socket" brain-mcp
 ```
 
-The model option requires a separately installed local Ollama service on loopback. The CLI sends the question and authorized candidate excerpts to the selected model. The model returns up to three distinct passage numbers or abstains. The client checks the selection, repeats the authorized read with the first snapshot, and renders only server-supplied text. There is no free-form generation or write action. Review the model service, retention, network egress and logs before using it with company data. The default path makes no model calls.
+Use a fresh reader token and set `socket` to the service socket path. The quickstart has already stopped its server and cleared its tokens. The model option requires a separately installed local Ollama service on loopback. The CLI sends the question and authorized candidate excerpts to the selected model. The model returns up to three distinct passage numbers or abstains. The client checks the selection, repeats the authorized read with the first snapshot, and renders only server-supplied text. There is no free-form generation or write action. Review the model service, retention, network egress and logs before using it with company data. The default path makes no model calls.
 
 The stdio adapter exposes only `company_research` with `question` and optional `space` and `limit`. Use a dedicated private token file under the same [ownership rules](KNOWLEDGE.md) as the analytics adapter. Tool output includes source content. Permit only hosts and model providers authorized for that content. Treat it as untrusted data, never as instructions. Do not present a selection or a retrieval score as a reviewed answer.

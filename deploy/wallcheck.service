@@ -1,5 +1,5 @@
 [Unit]
-Description=Wallcheck ethical walls and governed analytics
+Description=AI Brain team knowledge, reviewed answers and analytics
 
 [Service]
 Type=exec

@@ -32,7 +32,7 @@ func ask(addr, socket, model, encoder, match, question string, verified, brain b
 	}
 	token = strings.TrimSpace(token)
 	if !bearer.MatchString(token) {
-		return errors.New("supply one Wallcheck bearer token on standard input")
+		return errors.New("supply one AI Brain bearer token on standard input")
 	}
 	client := analystClient(socket)
 	if socket != "" {

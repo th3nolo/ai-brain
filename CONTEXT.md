@@ -1,6 +1,8 @@
-# Reviewing analyst guidance
+# AI Brain for metric stewards
 
-Wallcheck 0.13.0 ships three domain definitions with the Linux service. An administrator reviews the dataset and its columns. That administrator becomes the steward and decides whether to approve the domain guidance. **All guidance starts pending.** Shared examples remain steward-controlled. [Recurring corrections](ANALYTICS.md#collective-proposals-from-recurring-corrections) appear in the same queue when three distinct users contribute. See [personal query memory](ANALYTICS.md#personal-query-memory) for private corrections.
+A manager asks how busy a team was last month. Do they need the number of entries, total minutes or the number of files? Use this guide to review examples that help an analyst resolve that ambiguity. The responsibility here is approving a calculation. A team steward reviews [answers about company policies](GUIDE.md#turn-a-correction-into-team-knowledge) separately.
+
+AI Brain 0.13.0 ships three domain definitions with the Linux service. An administrator reviews the dataset and its columns. That administrator becomes the steward and decides whether to approve the domain guidance. **All guidance starts pending.** Shared examples remain steward-controlled. [Recurring corrections](ANALYTICS.md#collective-proposals-from-recurring-corrections) appear in the same queue when three distinct users contribute. See [personal query memory](ANALYTICS.md#personal-query-memory) for private corrections.
 
 | Domain | Decision | Measure | Example question |
 | --- | --- | --- | --- |
@@ -34,7 +36,7 @@ Preview and then execute with an ordinary user's credentials.
 body='{"question":"How much time is recorded?"}'
 api "$reader" POST analytics/plan "$body" | jq
 api "$reader" POST analytics/query "$body" | jq '{rows,provenance}'
-printf '%s\n' "$reader" | ./wallcheck ask 'How much time is recorded?'
+printf '%s\n' "$reader" | ./ai-brain ask 'How much time is recorded?'
 ```
 
 The preview checks the current authorization, input budget and quality requirement. It returns a normalized plan, provenance and masking state. It supplies no result rows or execution token. Execution checks everything again. The example returns 30 minutes with the setup data. Its quality is unbounded because the example covers all work dates. See [closed periods](ANALYTICS.md#reconcile-a-closed-period) for strict reporting.

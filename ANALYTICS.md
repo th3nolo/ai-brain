@@ -1,8 +1,10 @@
-# Analytics under ethical walls
+# AI Brain analytics for teams
 
-A team can share a report without sharing the underlying documents. Wallcheck stores the query definition and reruns it as each viewer. The same report can correctly show different totals to two colleagues.
+A team lead asks how many minutes people recorded against a project. Use `ai-brain ask` to calculate the total from approved work records. To find the policy for recording time, use [company research](BRAIN.md) instead. The two workflows share an identity and [Linux package](README.md#one-linux-package). Each has its own sources and permissions.
 
-This is a single-host adaptation of [Cloudflare’s Town Lake and Skipper architecture](https://blog.cloudflare.com/our-unified-data-platform/). It uses two curated SQL datasets and the existing [resource authorization views](schema.sql). The [version 2 migration](analytics.sql) adds review records, expiring grants, work events, and report definitions. It leaves all analytics access closed at first. [Schema v3](security.sql) enforces credential lifetimes and removes incoming grants on disable. [Schema v4](dimensions.sql) adds facts, calendar dimensions, checks, feedback and report versioning. [Schema v5](context.sql) adds steward approval of example queries. [Schema v6](memory.sql) adds private question memory. [Schema v7](semantic.sql) supports paraphrases and steward decisions. [Schema v8](feedback.sql) isolates feedback on confirmed matches. [Schema v9](collective.sql) records opt-in contributions. [Schema v10](impact.sql) records paired plan assessments. [Schema v11](knowledge.sql) binds selections to grant generations and indexes active memory. Both APIs and the question client ship in the [same package](README.md#one-linux-package).
+The optional analytics module supports inventory and worklog data. It uses the term *matter* for a grouping of restricted work records. A report stores the calculation and runs it again for each reader. Two colleagues can therefore see different totals. Team documents are never counted as work events.
+
+[Set up a calculation](#run-it) · [Choose a metric](#canonical-metrics) · [Review a plan](KNOWLEDGE.md) · [Review examples](CONTEXT.md) · [Team guide](GUIDE.md)
 
 ## Run it
 
@@ -17,7 +19,7 @@ for person in maya leo; do
   api "$admin" PUT "analytics/grants/worklog/$person" '{"version":1,"ttl_seconds":3600}'
 done
 api "$owner" PUT "resources/$file/events/review-01" '{"day":"2026-06-01","minutes":30}'
-printf '%s\n' "$reader" | ./wallcheck ask 'Total minutes by matter?'
+printf '%s\n' "$reader" | ./ai-brain ask 'Total minutes by matter?'
 ```
 
 Use the normalized SQL in the answer to save a report. Both people belong to the `deal` team from the setup.
@@ -30,6 +32,8 @@ api "$reader" GET "analytics/reports/$report"  # now 403
 ```
 
 ## Data and access model
+
+The separation of catalog, grants and query execution draws on [Cloudflare’s unified data platform](https://blog.cloudflare.com/our-unified-data-platform/). The service uses [local authorization views](schema.sql) and two curated datasets. See the [upgrade guide](deploy/README.md#upgrading-existing-instances) for schema changes. The team knowledge index added in v12 stays separate from these datasets.
 
 | Dataset | Grain and lineage | Reviewable fields |
 | --- | --- | --- |
@@ -46,7 +50,7 @@ These datasets join existing records with incoming facts in SQLite. No document 
 
 ## Canonical metrics
 
-Wallcheck follows [Anthropic’s guidance on self-service analytics](https://claude.com/es/resources/articles/how-anthropic-enables-self-service-data-analytics-with-claude) and uses a [dimensional model](https://en.wikipedia.org/wiki/Dimensional_modeling). Each measure in [metrics.go](metrics.go) has a stable ID, definition, unit and version. The dataset reviewer is its steward. The catalog exposes executable metrics to callers with a current grant and the required approvals.
+AI Brain follows [Anthropic’s guidance on self-service analytics](https://claude.com/es/resources/articles/how-anthropic-enables-self-service-data-analytics-with-claude) and uses a [dimensional model](https://en.wikipedia.org/wiki/Dimensional_modeling). Each measure in [metrics.go](metrics.go) has a stable ID, definition, unit and version. The dataset reviewer is its steward. The catalog exposes executable metrics to callers with a current grant and the required approvals.
 
 | ID | Fact grain | Calculation | Interpretation |
 | --- | --- | --- | --- |
@@ -72,7 +76,7 @@ Continue from the fresh [setup above](#run-it) immediately after ingesting the w
 api "$owner" PUT "resources/$file/work-check" '{"through":"2026-06-30","events":1,"minutes":30}' | jq -e '.matched'
 answer=$(api "$reader" POST analytics/query '{"metric":"logged_minutes","group_by":"matter","from":"2026-06-01","to":"2026-06-30","require_verified":true}')
 printf '%s\n' "$answer" | jq '{rows,provenance}'
-printf '%s\n' "$reader" | ./wallcheck -verified ask 'Total minutes by matter from 2026-06-01 to 2026-06-30?'
+printf '%s\n' "$reader" | ./ai-brain -verified ask 'Total minutes by matter from 2026-06-01 to 2026-06-30?'
 ```
 
 Only a currently cleared resource owner can reconcile it. The through date must precede today in UTC. Totals cover all work on that resource from inception through the cutoff, including a zero count and zero minutes when appropriate. Late events for a checked date invalidate the check. An idempotent retry or a later work date leaves it intact.
@@ -90,13 +94,13 @@ Exploratory queries return quality alongside rows. Set `require_verified:true` o
 
 ## Local embedding search
 
-Use `-embed` to find a nearby interpretation when a question falls outside the grammar. The API service keeps its network isolation. Run Ollama on the CLI host, disable cloud inference with `OLLAMA_NO_CLOUD=1` in the Ollama server environment and install a trusted local model with `ollama pull all-minilm`. Wallcheck contacts only the loopback endpoint. The operator controls whether that process logs or forwards inputs. Keep confidential details out of questions.
+Use `-embed` to find a nearby interpretation when a question falls outside the grammar. The API service keeps its network isolation. Run Ollama on the CLI host, disable cloud inference with `OLLAMA_NO_CLOUD=1` in the Ollama server environment and install a trusted local model with `ollama pull all-minilm`. AI Brain contacts only the loopback endpoint. The operator controls whether that process logs or forwards inputs. Keep confidential details out of questions.
 
 With the holdings examples approved and a reader grant, try the following.
 
 ```sh
 q='Give me a tally of the files at my disposal'
-preview=$(printf '%s\n' "$reader" | ./wallcheck -embed all-minilm ask "$q")
+preview=$(printf '%s\n' "$reader" | ./ai-brain -embed all-minilm ask "$q")
 printf '%s\n' "$preview" | jq .
 ```
 
@@ -104,7 +108,7 @@ A deterministic answer returns rows directly. A vector suggestion has `confirmat
 
 ```sh
 id=$(printf '%s\n' "$preview" | jq -er 'select(.confirmation_required) | .match')
-printf '%s\n' "$reader" | ./wallcheck -match "$id" ask "$q"
+printf '%s\n' "$reader" | ./ai-brain -match "$id" ask "$q"
 ```
 
 Add `-verified` on the confirmation command to require verified results. Include `-socket /run/wallcheck/api.sock` on both commands for the packaged service. The model is optional and installed separately. To exercise the live integration test, run `WALLCHECK_TEST_ENCODER=all-minilm go test -run TestLocalEncoder -v`.
@@ -128,11 +132,11 @@ A shared plan retains its approval dependency through private confirmations and 
 
 ## Semantic memory and organization sharing
 
-Wallcheck uses a local English grammar for resource counts, work entry counts and logged minutes. For example, “How many files are available?” and “Show the number of documents” have the same intent. “Show yearly effort” and “Give me logged minutes per year” also match. The metric, resource kind, grouping, dates and limit must agree. An unknown qualifier like “except archived files” prevents semantic reuse. The optional planner can still receive unfamiliar questions, so check its proposed SQL.
+AI Brain uses a local English grammar for resource counts, work entry counts and logged minutes. For example, “How many files are available?” and “Show the number of documents” have the same intent. “Show yearly effort” and “Give me logged minutes per year” also match. The metric, resource kind, grouping, dates and limit must agree. An unknown qualifier like “except archived files” prevents semantic reuse. The optional planner can still receive unfamiliar questions, so check its proposed SQL.
 
 The grammar supplies a lookup key. A previous plan must match the entire interpretation before another phrasing can reuse it. A mistaken plan can still match the original wording. Correct it using the feedback endpoint below. Pre-v7 personal entries still support exact lookup and can be nominated using their original wording. Their fingerprints alone cannot teach paraphrases.
 
-Built-in questions and approved examples take priority. Next come exact personal memory (`memory`), personal paraphrases (`semantic`) and approved organization plans (`shared`). All three skip model generation. A shared answer includes `provenance.guidance.learning`, the decision ID. Results are computed for the current reader. Organization scope means one Wallcheck database, with each reader still subject to their own permissions.
+Built-in questions and approved examples take priority. Next come exact personal memory (`memory`), personal paraphrases (`semantic`) and approved organization plans (`shared`). All three skip model generation. A shared answer includes `provenance.guidance.learning`, the decision ID. Results are computed for the current reader. Organization scope means one AI Brain database, with each reader still subject to their own permissions.
 
 ### Share a corrected interpretation
 
@@ -163,9 +167,9 @@ api "$reader" PUT "analytics/feedback/$id" \
   '{"reason":"filter","corrected_sql":"SELECT COUNT(*) FROM inventory WHERE kind = '\''file'\''","contribute":true}'
 ```
 
-The caller must own the query and have a current, correctable private mapping. Contributions must change the plan within the same reviewed domain and measure. Wallcheck rejects contributions containing a date range or an owner email grouping in either calculation. Leave out `contribute` for private feedback. Repeating a submission requires the same consent choice. Older private corrections stay private after upgrade.
+The caller must own the query and have a current, correctable private mapping. Contributions must change the plan within the same reviewed domain and measure. AI Brain rejects contributions containing a date range or an owner email grouping in either calculation. Leave out `contribute` for private feedback. Repeating a submission requires the same consent choice. Older private corrections stay private after upgrade.
 
-The review queue automatically proposes a change when **three distinct enabled accounts** with current dataset grants have made the same correction in the last 30 days. Wallcheck compares canonical original SQL, corrected SQL and reason under the current domain revision and review version. Different questions can lead to the same change. Stewards should check whether both calculations are valid for different questions.
+The review queue automatically proposes a change when **three distinct enabled accounts** with current dataset grants have made the same correction in the last 30 days. AI Brain compares canonical original SQL, corrected SQL and reason under the current domain revision and review version. Different questions can lead to the same change. Stewards should check whether both calculations are valid for different questions.
 
 ```sh
 api "$admin" GET analytics/domains/holdings/learnings |
@@ -192,7 +196,7 @@ api "$reader" PUT "analytics/evaluations/$qid" \
   '{"expected_sql":"SELECT COUNT(*) FROM inventory"}'
 ```
 
-Wallcheck parses the reference using the active domain and approved fields. It never runs the reference or stores its text. It records which canonical plan matches the reference, either the approved plan, the previous plan that prompted the correction, or neither. A simple negative vote cannot distinguish the last two cases. Equivalent verdicts are idempotent and a conflicting verdict returns 409. Evaluations and personal corrections are separate. Submit [feedback](#personal-query-memory) to change your own mapping.
+AI Brain parses the reference using the active domain and approved fields. It never runs the reference or stores its text. It records which canonical plan matches the reference, either the approved plan, the previous plan that prompted the correction, or neither. A simple negative vote cannot distinguish the last two cases. Equivalent verdicts are idempotent and a conflicting verdict returns 409. Evaluations and personal corrections are separate. Submit [feedback](#personal-query-memory) to change your own mapping.
 
 The reader needs a current grant. Only successful executions of the approved SQL qualify, including unchanged replays. A private edit that diverges from the approved SQL cannot affect that learning's score. Previews, model similarity scores, ordinary feedback, manual nominations and unrated queries do not count. Withdrawal or a new domain review removes the evaluations with the approval. The audit event retains the actor and learning ID without the verdict.
 
@@ -222,7 +226,7 @@ Recommendations are advisory. Reproduce suspected errors with authorized example
 
 ## Personal query memory
 
-A confirmed embedding match or successful planner proposal teaches Wallcheck how to answer the same question for that account. Repeat the question with the CLI or send just the question to the query endpoint. The context endpoint signals a hit with `"memory":true`. The CLI skips Ollama and the answer shows `provenance.route` as `memory`. Each execution gets a fresh query ID and recomputes results under current grants, walls and quality settings. Send `require_verified` on each strict request.
+A confirmed embedding match or successful planner proposal teaches AI Brain how to answer the same question for that account. Repeat the question with the CLI or send just the question to the query endpoint. The context endpoint signals a hit with `"memory":true`. The CLI skips Ollama and the answer shows `provenance.route` as `memory`. Each execution gets a fresh query ID and recomputes results under current grants, walls and quality settings. Send `require_verified` on each strict request.
 
 For exact matches, only case, whitespace and trailing question marks, periods and exclamation marks are normalized. Built-in questions and reviewed examples take priority. Previews, denied requests, reports and direct SQL never teach a mapping. Old audit entries lack question keys and cannot be imported. A successful plan can still misunderstand the question. Check the returned SQL, especially for relative dates because literal date ranges stay fixed.
 
@@ -291,10 +295,10 @@ Without a model, `ask` sends a question to a deterministic parser. Start with �
 The CLI uses the deterministic grammar first, even with a model selected. It requests clarification for recognized ambiguous terms such as billable time or active users. The optional planner receives the embedded [analysis runbook](guidance/runbook.md) and a [single approved domain](CONTEXT.md) with its filtered schema and examples. The [metric reference](guidance/knowledge.md) remains available to operators. First approve the applicable domain using the [review walkthrough](CONTEXT.md#try-it-with-the-bundled-binary). For broader wording, [the CLI](ask.go) can use an installed local model supporting [Ollama structured outputs](https://docs.ollama.com/capabilities/structured-outputs). Set `MODEL` to its local name. No model is installed or contacted by default.
 
 ```sh
-printf '%s\n' "$reader" | ./wallcheck -model "$MODEL" ask 'Rank the top three matters by recorded minutes'
+printf '%s\n' "$reader" | ./ai-brain -model "$MODEL" ask 'Rank the top three matters by recorded minutes'
 ```
 
-For a new phrasing, the CLI fetches a reviewed domain bundle and sends only the question, instructions, examples and approved schema to `127.0.0.1:11434/api/chat`, and accepts a proposed SQL string. One formatting repair is allowed. Wallcheck revalidates the plan, identity, grant and current walls at execution. The model receives neither the bearer token nor result rows. Check the returned SQL for intent. Model output can be valid and still answer the wrong question.
+For a new phrasing, the CLI fetches a reviewed domain bundle and sends only the question, instructions, examples and approved schema to `127.0.0.1:11434/api/chat`, and accepts a proposed SQL string. One formatting repair is allowed. AI Brain revalidates the plan, identity, grant and current walls at execution. The model receives neither the bearer token nor result rows. Check the returned SQL for intent. Model output can be valid and still answer the wrong question.
 
 Use a trusted, local-only model runtime and keep sensitive information out of command arguments and prompts. The CLI process makes the model call outside the database transaction. The HTTP server makes no outbound model calls.
 

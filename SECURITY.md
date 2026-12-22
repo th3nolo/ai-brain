@@ -6,9 +6,11 @@ Use the package for staging on a dedicated Linux host. Production approval depen
 
 One tenant owns one OS identity and one private database. The service trusts its host, operator, clock, policy authority and declared sources. A process running as the service UID can manage identities and read the database. A process with only socket access still needs its own bearer token.
 
-Reader assessments are voluntary. [Learning impact reports](ANALYTICS.md#measuring-collective-learning-accuracy) require the active dataset steward and omit windows with fewer than three eligible readers. The database links verdicts to audit events, so operators with direct database access can associate them with accounts. Protect snapshots accordingly. No report can withdraw guidance.
+For optional analytics, reader assessments are voluntary. [Learning impact reports](ANALYTICS.md#measuring-collective-learning-accuracy) require the active dataset steward and omit windows with fewer than three eligible readers. The database links verdicts to audit events, so operators with direct database access can associate them with accounts. Protect snapshots accordingly. No report can withdraw guidance.
 
 ## Team knowledge
+
+Follow a [support question](GUIDE.md) through publication, retrieval and correction. A steward can publish the policy only if the entire team may read it. A proposal must cite an active passage. A second person checks the answer before publication. If a team member leaves or a source changes, verify that a fresh read cannot return stale guidance.
 
 A space has a fixed team. Only current team members can read its content. Administrative privileges do not confer membership. A steward publishes complete source revisions and reviews answers. The server cannot verify upstream permissions or the truth of a human assertion. Treat each space as a single trust boundary, give it a dedicated team and synchronize revocation before new content. Do not copy materials with narrower access into the space. There is no automatic bridge from the restricted-resource subsystem.
 
@@ -34,7 +36,7 @@ Query IDs are random references. Only the original caller can record a correctio
 
 The [reviewed context layer](CONTEXT.md) requires a current dataset grant and steward approval for the example and model paths. A revision is a change detector. The server always rechecks permissions and derives its own plan. Approved guidance cannot prove that an interpretation is correct. Keep questions free of client secrets and use only a trusted local runtime. Users with a dataset grant can still write constrained queries independently of guidance. Preview and execution both limit authorized input facts to 50,000. Monitor broader scan costs separately.
 
-## Retrieval and local agent clients
+## Analytics retrieval and local agent clients
 
 Access checks run before candidate ranking. Selection IDs bind the caller, grant generation, wording, source and review. The server checks authorization again at use. Renewed grants invalidate previous selections. The [local MCP adapter](KNOWLEDGE.md#local-agent-access) offers evidence and a preview with restricted fields. Its token file grants the capabilities of the underlying account to any process that can read it. Run the client as a separate user with a dedicated least-privilege credential and trusted client configuration. Keep the service account, socket owner and deployment paths under operator control. Treat questions, approved plan metadata, responses and audit exports as confidential.
 
@@ -44,6 +46,7 @@ Use [map and replay](ENGINEERING.md) only in trusted checkouts as an unprivilege
 
 ## What was checked
 
+- **Employee answers.** [Lifecycle tests](brain_test.go) exercise review, conflicting advice, changed sources, loss of access during inference and the read-only MCP tool. The [six team examples](brain_walkthrough_test.go) check the API against the fictional browser content. The company scorecard groups retrieval, abstention, access and review checks. These fixtures do not establish answer quality on enterprise data.
 - **Policy enforcement.** The SQL matrix checks 1,152 combinations of grants, membership, wall modes, administrative status and detachment. Integration tests cover project restrictions, retrieval, concurrent policy updates and source history.
 - **Analytics.** Tests cover per-viewer report execution, field approval, grant expiry, redaction before grouping, idempotent work events and deterministic query validation. The optional model transport uses simulated replies. Review any real model and its network policy separately.
 - **Operations.** Tests upgrade v1, v2 and v3 fixtures, reopen the database, verify a restored snapshot and check that revoked access stays revoked. The package runs one scenario on loopback and again over a Unix socket from a clean staged install.
@@ -60,7 +63,7 @@ make simulator
 
 ## Before accepting real records
 
-1. Complete the [upgrade and installation checklist](deploy/README.md). Verify the socket, state permissions, backup restores and service restart under the actual host security policies.
+1. Name a steward for each team space and verify membership against the upstream source. Test a withdrawal, a reader losing access and a source revision before accepting a new feed. Measure how long a permissions change takes to reach AI Brain. Complete the [upgrade and installation checklist](deploy/README.md). Verify the socket, state permissions, backup restores and service restart under the actual host security policies.
 2. Enforce per-client rate and connection limits at the gateway. For remote access require authenticated TLS there, preserve one authorization header, disable response caching and redact request bodies, search strings and credentials. Use a separate identity for each end user. Review [OWASP REST guidance](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html).
 3. Protect the database and backups with volume encryption. Export the audit stream to an independently controlled store. Establish retention, disk quotas, alerts for failed requests and audit delivery, and a recovery plan. The local log can be changed by the database operator. Account provisioning in older versions may have recorded email addresses.
 4. Verify ownership and every incoming and outgoing grant when changing personnel. Disabling a user leaves owned resources, existing outgoing shares, reports and wall records intact. The operator can change policy indirectly by managing administrator identities. Use separate privileged accounts and monitor their activity.

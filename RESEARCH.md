@@ -4,6 +4,10 @@
 
 The employee, subject expert and source operator are the primary users. Chat, command-line clients, MCP hosts and department-specific assistants are ways to reach the same knowledge. Source permissions, freshness and provenance are requirements for every release.
 
+[Employee workflow](GUIDE.md) · [Current implementation](BRAIN.md) · [Pilot criteria](GUIDE.md#run-a-useful-pilot)
+
+Read the first two sections as the product priorities. The remaining sections cover integration, data services and departmental extensions. A cited architecture is a design input. Each project decision identifies a capability or a proposed next step.
+
 ## 1. Ship the shared knowledge and review loop first
 
 | Reading | Principle | Project decision |
@@ -11,7 +15,7 @@ The employee, subject expert and source operator are the primary users. Chat, co
 | [Notion · A new shape for work](https://www.notion.com/a-new-shape-for-work) | Build shared workspaces around durable objects and reusable workflows. Teams should be able to inspect the same sources as the assistant. | Team spaces, source records and a read-only research tool. Shared project workspaces with follow-ups are next. |
 | [Alaan · How we built Brain](https://engineering.alaan.com/blog/how-we-built-alaans-brain) | Keep connectors thin and use one ingestion contract. Show ranking signals and gaps so unrelated scoring systems cannot silently override better evidence. | One revisioned source API. Passage match counts and title matches are explicit. Empty results trigger abstention. |
 | [Notion · Shared agent memory](https://www.notion.com/blog/building-shared-memory-for-ai-agents-in-notion) | Preserve hard-won decisions across sessions and make stale memories removable. | Every shared answer cites one live passage. A withdrawal or revision invalidates derived answers. |
-| [Meta · Organizational second brain](https://engineering.fb.com/2026/09/02/ml-applications/organizational-second-brain-ai-learns-from-experts/) | Separate expert knowledge from model reasoning. Review corrections and test their effects. | A reader proposes an answer. A different person with space stewardship reviews it. Test cases cover conflicting claims and retirement. Expert-specific regression suites remain to be built. |
+| [Meta · Organizational second brain](https://engineering.fb.com/2026/09/02/ml-applications/organizational-second-brain-ai-learns-from-experts/) | Separate expert knowledge from model reasoning. Review corrections and test their effects. | A reader proposes an answer. A different person with space stewardship reviews it. Test cases cover conflicting claims and retirement. Each department still needs an evaluation set reviewed by its own experts. |
 | [Stripe · Knowledge AI Platform](https://stripe.dev/blog/meet-stripes-knowledge-ai-platform) | Let departments own their expertise and bring the same governed capability into existing work. | Spaces expose ownership. HTTP, CLI and a read-only MCP tool share one retrieval path. |
 | [Ramp · Research](https://engineering.ramp.com/post/meet-ramp-research) | Preserve context across a line of investigation. Bring domain knowledge into the places analysts and requesters already collaborate. | Citations and a snapshot can be reused by clients. A first-party conversational workspace is a follow-up. |
 

@@ -2,7 +2,7 @@
 
 **Ask a question about your company and see where the answer came from.** AI Brain searches team documents, conversations, tickets and decisions. People can check the original passage, propose a correction and reuse answers their team has reviewed.
 
-[Explore six teams](https://th3nolo.github.io/ai-brain/) · [Try the backend](BRAIN.md#try-it-with-a-clean-workspace) · [Research API](BRAIN.md#research-contract) · [Connect an assistant](BRAIN.md#local-ai-and-agent-tools) · [Design and 29 sources](RESEARCH.md)
+[Team guide](GUIDE.md) · [Explore six teams](https://th3nolo.github.io/ai-brain/) · [Try the backend](BRAIN.md#try-it-with-a-clean-workspace) · [Research API](BRAIN.md#research-contract) · [Connect an assistant](BRAIN.md#local-ai-and-agent-tools) · [Design and 29 sources](RESEARCH.md)
 
 ## How long do customers have to request a refund?
 
@@ -17,6 +17,15 @@ A support specialist finds a policy that says **14 calendar days**. A discussion
 
 [Try this fictional example](https://th3nolo.github.io/ai-brain/) or explore invoice deadlines, onboarding, vendor renewals and operational decisions. The public walkthrough runs in your browser. The [Go integration test](brain_walkthrough_test.go) checks all six examples against the backend.
 
+## Where to start
+
+| I want to… | Start here |
+| --- | --- |
+| Check an answer or correct a policy | [Reader and steward guide](GUIDE.md#turn-a-correction-into-team-knowledge) |
+| Publish sources or build a client | [First question on a private instance](BRAIN.md#try-it-with-a-clean-workspace) and [HTTP workflow](API.md#company-research) |
+| Roll out a team space | [Provisioning](deploy/README.md#provisioning) and [security checklist](SECURITY.md#before-accepting-real-records) |
+| Decide if a pilot helps employees | [Pilot evaluation](GUIDE.md#run-a-useful-pilot) and [design priorities](RESEARCH.md) |
+
 ## Run the service
 
 Build on Linux with a patched Go toolchain, GCC and Make. The [quickstart](BRAIN.md#try-it-with-a-clean-workspace) uses Bash, curl and jq to start a private instance, publish a policy, review an answer and withdraw the source.
@@ -28,7 +37,7 @@ make build
 ./ai-brain version
 ```
 
-The same research API serves employees and the read-only `company_research` MCP tool. Default search uses keywords. An optional local Ollama model can select supporting passages or decline to answer. The client checks access again after inference. [Review the model boundary](BRAIN.md#local-ai-and-agent-tools) before enabling it.
+The [research API](API.md#company-research) serves employees and the read-only `company_research` MCP tool. Default search uses keywords. An optional local Ollama model can select supporting passages or decline to answer. The client checks access again after inference. [Review the model boundary](BRAIN.md#local-ai-and-agent-tools) before enabling it.
 
 ## What counts as a good answer?
 
@@ -36,7 +45,7 @@ Can an employee resolve the question from a current source they can open? Does t
 
 ## One Linux package
 
-`make package` tests the service, stages an installation and creates the archive under `dist/`. Verify it with `(cd dist && sha256sum -c *.tar.gz.sha256)`. [Installation and upgrades](deploy/README.md) · [Security review](SECURITY.md) · [HTTP reference](API.md)
+The package build also requires Bash, binutils, curl, jq, GNU tar and gzip. `make package` tests the service, stages an installation and creates the archive under `dist/`. Verify it with `(cd dist && sha256sum -c *.tar.gz.sha256)`. The archive includes `company-scorecard.json` and the team guide. [Installation and upgrades](deploy/README.md) · [Security review](SECURITY.md) · [HTTP reference](API.md)
 
 AI Brain 0.13.0 targets a single organization on one host with Go and SQLite. Operators publish source updates and synchronize team access. Managed connectors, SSO and distributed storage are future work. Back up before migrating to schema v12. The existing `wallcheck` command, service name and data paths remain compatible. Publishing older records into a team space requires an explicit decision about who may read them.
 

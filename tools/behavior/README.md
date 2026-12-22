@@ -1,17 +1,19 @@
-# Behavioral evidence for change planning
+# AI Brain developer tools for source inspection
+
+Use this guide to trace the research endpoint and inspect how a change affects source withdrawal. For employee questions, start with the [team guide](https://github.com/th3nolo/ai-brain/blob/main/GUIDE.md).
 
 This developer tool looks up behavioral examples at a single Git revision. Select the checkout and revision explicitly. Run it on a trusted repository, separate from the service account. The service API, customer database and analyst tools have no dependency on this index. Treat both the index and search results as repository data.
 
-## Look up Wallcheck behavior
+## Look up AI Brain behavior
 
-Build from the Wallcheck root with `make build`. Use Python 3.12 or newer. The search command uses the standard library.
+Build from the AI Brain root with `make build`. Use Python 3.12 or newer. The search command uses the standard library.
 
 ```sh
 umask 077
 mkdir -p dist
-./wallcheck -behavior map >dist/behavior.json
-python3 tools/behavior/knowledge.py search dist/behavior.json 'admin resources 404' --limit 1500
-python3 tools/behavior/knowledge.py search dist/behavior.json 'TestReadMatrix member' --json
+./ai-brain -behavior map >dist/behavior.json
+python3 tools/behavior/knowledge.py search dist/behavior.json 'TestBrainLifecycle research' --limit 1500
+python3 tools/behavior/knowledge.py search dist/behavior.json 'TestBrainConflict' --json
 ```
 
 The Linux package includes the Python files in `engineering/`. From an extracted release, run the packaged binary in the repository root and point Python to `engineering/knowledge.py`. To use a historical snapshot, append its full commit ID to the map command. A source-only map has no behavioral index and is rejected by search.
@@ -20,7 +22,7 @@ The optional `wallcheck.behavior` section records root Go guard conditions with 
 
 ## Index an infra-lens checkout
 
-The additional connector needs Git, Node 22 or newer and the locked Acorn parser. Install dependencies in this directory. This example runs from the Wallcheck source root. From an extracted package, replace `tools/behavior` with `engineering` and create the dist directory before indexing.
+The additional connector needs Git, Node 22 or newer and the locked Acorn parser. Install dependencies in this directory. This example runs from the AI Brain source root. From an extracted package, replace `tools/behavior` with `engineering` and create the dist directory before indexing.
 
 ```sh
 npm ci --prefix tools/behavior --ignore-scripts
@@ -31,7 +33,7 @@ python3 tools/behavior/knowledge.py search "dist/infra-$sha.json" 'runtime sibli
 python3 -m unittest discover -s tools/behavior
 ```
 
-The indexer reads immutable Git blobs from an explicit allowlist. It accepts a full commit ID and creates a new output file. It parses allowlisted source and tests, extracts short sections of Markdown and reads summaries and filenames for up to 60 first-parent commits ending at the selected revision. It never runs the indexed programs. Unlike the redacted Wallcheck map, this connector emits actual code snippets, assertion text, documentation and change summaries. Index only trusted material that every recipient can read. Keep output outside any web root. Use separate indexes for separate access scopes.
+The indexer reads immutable Git blobs from an explicit allowlist. It accepts a full commit ID and creates a new output file. It parses allowlisted source and tests, extracts short sections of Markdown and reads summaries and filenames for up to 60 first-parent commits ending at the selected revision. It never runs the indexed programs. Unlike the redacted AI Brain map, this connector emits actual code snippets, assertion text, documentation and change summaries. Index only trusted material that every recipient can read. Keep output outside any web root. Use separate indexes for separate access scopes.
 
 ## Search behavior
 
@@ -54,22 +56,22 @@ The connector reads regular blobs at the target commit. It limits individual ent
 
 A contract refers to the original named test. Each rule cites a physical assertion in that test. Its ID starts with `C` and binds the path, whole test file SHA-256 and name. A changed test file requires a new index. The full index digest and commit must come from a trusted source. The short ID alone conveys no trust.
 
-- In Wallcheck, a test failure guard or successful HTTP expectation is an invariant for the fixture. A 4xx or 5xx expectation supplies a counterexample to accepting that request. These redacted rules preserve the expected status or a failure condition.
+- In AI Brain, a test failure guard or successful HTTP expectation is an invariant for the fixture. A 4xx or 5xx expectation supplies a counterexample to accepting that request. These redacted rules preserve the expected status or a failure condition.
 - For infra-lens, the extractor recognizes single, literal top-level names using `node:test` and direct equality assertions from `node:assert/strict`. It records fixture context, expected value and a contrasting result. False, null, undefined, zero and empty arrays are tagged as counterexamples. For example, an empty result on an unsupported file contradicts a claim that every file produces a match. These categories are heuristics. A zero can be an ordinary result.
 - The contrasting result is generated. It is never injected into production code or used to grade a change. The runner executes the original test, including setup and all its assertions. A passing test does not show that every branch ran or that the requirement still applies.
 
-Use a trusted, quiescent checkout and a low-privilege Linux worker with Bubblewrap, user namespaces and a merged /usr layout. For Wallcheck, install the Go toolchain, C compiler, SQLite module cache and build prerequisites first. For infra-lens, install a system Node 22+ and Git. Some tests need additional tools or fixtures outside the snapshot. See the developer test execution section in SECURITY.md.
+Use a trusted, quiescent checkout and a low-privilege Linux worker with Bubblewrap, user namespaces and a merged /usr layout. For AI Brain, install the Go toolchain, C compiler, SQLite module cache and build prerequisites first. For infra-lens, install a system Node 22+ and Git. Some tests need additional tools or fixtures outside the snapshot. See the developer test execution section in SECURITY.md.
 
-From the Wallcheck root, after building a trusted binary, run the following. This example pins a graph you just generated locally. For a transferred graph use the digest from the trusted publisher.
+From the AI Brain root, after building a trusted binary, run the following. This example pins a graph you just generated locally. For a transferred graph use the digest from the trusted publisher.
 
 ```sh
 umask 077
 mkdir -p dist
 sha=$(git rev-parse HEAD)
 index=dist/behavior.json
-./wallcheck -behavior map "$sha" >"$index"
+./ai-brain -behavior map "$sha" >"$index"
 digest=$(sha256sum "$index" | cut -d' ' -f1)
-key=$(jq -er '.wallcheck.behavior.contracts | to_entries[] | select(.value.name=="TestDomainContracts") | .key' "$index")
+key=$(jq -er '.wallcheck.behavior.contracts | to_entries[] | select(.value.name=="TestBrainLifecycle") | .key' "$index")
 python3 tools/behavior/knowledge.py check "$index" "$key" --repo . --revision "$sha" --sha256 "$digest"
 ```
 
