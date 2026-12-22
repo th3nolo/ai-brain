@@ -71,13 +71,13 @@ expires=$(($(date +%s)+3600))
 request "$owner" PUT brain/spaces/ops/sources/wiki/atlas 200 "{\"revision\":1,\"kind\":\"runbook\",\"title\":\"Atlas rollbacks\",\"body\":\"The incident commander approves Atlas rollbacks.\",\"expires_at\":$expires}"
 source_id=$(jq -er .id "$tmp/response")
 request "$admin" GET "brain/sources/$source_id" 404
-printf '%s\n' "$reader" | ./company-brain "${endpoint[@]}" research "$decision" | jq -e '.status=="evidence" and .evidence[0].passage==1'
+printf '%s\n' "$reader" | ./ai-brain "${endpoint[@]}" research "$decision" | jq -e '.status=="evidence" and .evidence[0].passage==1'
 request "$reader" POST brain/memories 200 "{\"source\":\"$source_id\",\"revision\":1,\"passage\":1,\"question\":\"$decision\",\"answer\":\"The incident commander.\"}"
 memory_id=$(jq -er .id "$tmp/response")
 request "$owner" PUT "brain/memories/$memory_id" 200 '{"state":"approved","revision":1}'
-printf '%s\n' "$reader" | ./company-brain "${endpoint[@]}" research "$decision" | jq -e '.status=="reviewed" and .answer=="The incident commander."'
+printf '%s\n' "$reader" | ./ai-brain "${endpoint[@]}" research "$decision" | jq -e '.status=="reviewed" and .answer=="The incident commander."'
 request "$owner" PUT brain/spaces/ops/sources/wiki/atlas 200 '{"withdraw":true,"revision":2}'
-printf '%s\n' "$reader" | ./company-brain "${endpoint[@]}" research "$decision" | jq -e '.status=="insufficient" and .evidence==[]'
+printf '%s\n' "$reader" | ./ai-brain "${endpoint[@]}" research "$decision" | jq -e '.status=="insufficient" and .evidence==[]'
 
 for matter in A B; do
   request "$admin" PUT "matters/$matter" 200 '{"name":"Deal","client":"Example"}'

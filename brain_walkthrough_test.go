@@ -28,8 +28,8 @@ func TestBrainWalkthrough(t *testing.T) {
 		t.Fatal(err)
 	}
 	examples := brainRead[[]walkthrough](t, strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(string(data)), "const examples = "), ";"))
-	if len(examples) != 4 {
-		t.Fatal("expected four walkthroughs")
+	if len(examples) != 6 {
+		t.Fatal("expected six walkthroughs")
 	}
 	for _, ex := range examples {
 		f := setup(t)

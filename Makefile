@@ -6,7 +6,7 @@ VERSION := $(shell cat VERSION)
 build:
 	CGO_ENABLED=1 go build -mod=readonly -trimpath -buildvcs=false -buildmode=pie -tags '$(TAGS)' \
 	  -ldflags="-X main.version=$(VERSION) -linkmode=external -extldflags=-Wl,-z,relro,-z,now,-z,noexecstack" -o wallcheck .
-	ln -f wallcheck company-brain
+	ln -f wallcheck ai-brain
 
 check:
 	go mod verify

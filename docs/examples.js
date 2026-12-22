@@ -1,24 +1,5 @@
 const examples = [
   {
-    "area": "Operations",
-    "topic": "Atlas rollbacks",
-    "question": "Who approves an Atlas rollback?",
-    "sources": [
-      {
-        "kind": "runbook",
-        "title": "Atlas release runbook",
-        "body": "The incident commander approves an Atlas rollback. After approval, the release engineer restores the previous stable version and records the reason in the incident log.",
-        "answer": "The incident commander approves the rollback."
-      },
-      {
-        "kind": "decision",
-        "title": "Release policy update",
-        "body": "Atlas rollbacks require approval from the release manager. Record the approval in the release ticket before restoring an earlier version.",
-        "answer": "The release manager approves the rollback."
-      }
-    ]
-  },
-  {
     "area": "Support",
     "topic": "Refund window",
     "question": "How long is the Nimbus refund window?",
@@ -53,6 +34,63 @@ const examples = [
         "title": "Finance planning notes",
         "body": "Invoice reconciliation is due on the second business day of each month under the revised close schedule.",
         "answer": "Reconcile invoices by the second business day of the month."
+      }
+    ]
+  },
+  {
+    "area": "HR",
+    "topic": "New hire onboarding",
+    "question": "Where do new hires book orientation?",
+    "sources": [
+      {
+        "kind": "document",
+        "title": "New hire handbook",
+        "body": "New hires book orientation in the People portal. Select your office and choose a session in your first week.",
+        "answer": "Book orientation in the People portal during your first week."
+      },
+      {
+        "kind": "thread",
+        "title": "Onboarding team update",
+        "body": "New hires now book orientation through the welcome email. We retired the People portal booking form on Monday.",
+        "answer": "Use the booking link in your welcome email."
+      }
+    ]
+  },
+  {
+    "area": "Procurement",
+    "topic": "Vendor renewals",
+    "question": "Who approves vendor renewals?",
+    "sources": [
+      {
+        "kind": "decision",
+        "title": "Renewal approval policy",
+        "body": "The budget owner approves vendor renewals. Procurement records the decision before the renewal date.",
+        "answer": "The budget owner approves renewals."
+      },
+      {
+        "kind": "document",
+        "title": "Purchasing handbook",
+        "body": "The procurement director approves vendor renewals after the budget owner confirms available funds.",
+        "answer": "The procurement director has final approval."
+      }
+    ]
+  },
+  {
+    "area": "Operations",
+    "topic": "Atlas rollbacks",
+    "question": "Who approves an Atlas rollback?",
+    "sources": [
+      {
+        "kind": "runbook",
+        "title": "Atlas release runbook",
+        "body": "The incident commander approves an Atlas rollback. After approval, the release engineer restores the previous stable version and records the reason in the incident log.",
+        "answer": "The incident commander approves the rollback."
+      },
+      {
+        "kind": "decision",
+        "title": "Release policy update",
+        "body": "Atlas rollbacks require approval from the release manager. Record the approval in the release ticket before restoring an earlier version.",
+        "answer": "The release manager approves the rollback."
       }
     ]
   },

@@ -1,4 +1,4 @@
-# Company Brain security review
+# AI Brain security review
 
 ## Decision for 0.13.0
 

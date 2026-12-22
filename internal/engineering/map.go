@@ -87,7 +87,7 @@ func (g graph) spec(sha string) (object, error) {
 		nodes = append(nodes, object{
 			"x": 50 + col*405, "y": 90 + rows[col]*195, "w": 220, "h": 88,
 			"id": id, "label": path, "sub": detail, "badge": kind, "zone": zone, "status": "ok",
-			"repo": "th3nolo/ethical-walls-poc", "role": path, "tech": kind,
+			"repo": "th3nolo/ai-brain", "role": path, "tech": kind,
 			"notes": strings.Join(notes, "\n"), "files": slices.Compact(refs),
 		})
 		rows[col]++
@@ -125,7 +125,7 @@ func (g graph) spec(sha string) (object, error) {
 	}
 	return object{
 		"schemaVersion": "2.3.0", "specVersion": "2.3", "locale": "en", "readOnly": true,
-		"project":     object{"id": "wallcheck", "name": "Wallcheck", "org": "th3nolo", "subtitle": "Service source at " + sha[:12], "repos": []object{{"name": "th3nolo/ethical-walls-poc", "head": sha, "stack": "Go / SQLite"}}},
+		"project":     object{"id": "wallcheck", "name": "AI Brain", "org": "th3nolo", "subtitle": "Service source at " + sha[:12], "repos": []object{{"name": "th3nolo/ai-brain", "head": sha, "stack": "Go / SQLite"}}},
 		"reviewScope": object{"role": "service", "sections": object{"topology": object{"status": "assessed", "evidence": "Static service references at " + sha}}},
 		"defaultEnv":  "source", "defaultNode": "http",
 		"flowLabels":   object{"all": "All", "route": "HTTP routes", "call": "Go calls", "embed": "Embedded files", "sql": "SQL references"},

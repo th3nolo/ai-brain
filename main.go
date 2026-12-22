@@ -16,19 +16,19 @@ import (
 	"time"
 
 	"github.com/mattn/go-sqlite3"
-	"github.com/th3nolo/ethical-walls-poc/internal/engineering"
+	"github.com/th3nolo/ai-brain/internal/engineering"
 )
 
 var version = "dev"
 
-const usage = `company-brain [-db path] [-listen 127.0.0.1:8080 | -socket path] [-ttl 24h] command
+const usage = `ai-brain [-db path] [-listen 127.0.0.1:8080 | -socket path] [-ttl 24h] command
   research QUESTION           search company knowledge with a token on stdin, optional -model NAME selects cited passages
   -socket PATH brain-mcp      expose read-only company research on stdio using WALLCHECK_TOKEN_FILE
   version                     print the release and embedded SQLite versions
   [-behavior] map [COMMIT]    export the service graph with optional behavioral evidence
   replay                      compare file selection across historical merges
   -socket PATH mcp            serve evidence and preview tools on stdio using WALLCHECK_TOKEN_FILE
-  serve                       start the Company Brain API
+  serve                       start the AI Brain API
   ask QUESTION                query the API with a token on stdin, optional -verified and one of -model NAME, -embed NAME or -match ID
   add ID EMAIL                create a user and print a new token
   add-admin ID EMAIL          create a policy administrator and print a new token
@@ -90,8 +90,8 @@ func run() error {
 	if command == "version" && flag.NArg() == 1 {
 		sqlite, _, _ := sqlite3.Version()
 		name := "wallcheck"
-		if filepath.Base(os.Args[0]) == "company-brain" {
-			name = "company-brain"
+		if filepath.Base(os.Args[0]) == "ai-brain" {
+			name = "ai-brain"
 		}
 		fmt.Printf("%s %s (SQLite %s)\n", name, version, sqlite)
 		return nil

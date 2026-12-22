@@ -1,6 +1,6 @@
-# Company Brain
+# AI Brain
 
-An employee asks “Who approves Atlas rollbacks?” The result should show the controlling source, its revision, the passage and the team member responsible for it. If two reviewed answers disagree, the employee needs to know which team to ask. If the source disappears, the answer should disappear with it.
+An employee asks “How long is the Nimbus refund window?” The result should show the controlling source, its revision, the passage and the team member responsible for it. If two reviewed answers disagree, the employee needs to know which team to ask. If the source disappears, the answer should disappear with it.
 
 ## Try it with a clean workspace
 
@@ -10,12 +10,12 @@ Use Bash, curl and jq on a private Linux development machine. Build from the pro
 set -euo pipefail
 umask 077
 work=$(mktemp -d)
-operator() { ./company-brain -db "$work/brain.db" "$@"; }
+operator() { ./ai-brain -db "$work/brain.db" "$@"; }
 admin=$(operator add-admin admin admin@example.test)
 editor=$(operator add sam sam@example.test)
 reader=$(operator add pat pat@example.test)
-operator team operations sam pat
-./company-brain -db "$work/brain.db" -socket "$work/api.sock" serve &
+operator team support sam pat
+./ai-brain -db "$work/brain.db" -socket "$work/api.sock" serve &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
 for i in {1..100}; do
@@ -29,27 +29,27 @@ api() {
       -H 'Content-Type: application/json' -X "$2" --data-binary "${4-}" \
       "http://localhost/v1/brain/$3"
 }
-api "$admin" PUT spaces/ops \
-  '{"name":"Platform operations","team":"operations","steward":"sam","expected_version":0}'
+api "$admin" PUT spaces/support \
+  '{"name":"Customer support","team":"support","steward":"sam","expected_version":0}'
 doc=$(jq -nc --argjson expires "$(($(date +%s)+86400))" \
-  '{revision:1,kind:"runbook",title:"Atlas releases",body:"The incident commander approves Atlas rollbacks.",link:"https://docs.example.test/atlas",expires_at:$expires}')
-source_id=$(api "$editor" PUT spaces/ops/sources/wiki/atlas "$doc" | jq -er .id)
-question='Who approves Atlas rollbacks?'
-printf '%s\n' "$reader" | ./company-brain -socket "$work/api.sock" research "$question"
+  '{revision:1,kind:"document",title:"Nimbus refund policy",body:"The Nimbus refund window lasts 14 calendar days from purchase. Customers can request a refund through the billing portal.",link:"https://docs.example.test/nimbus",expires_at:$expires}')
+source_id=$(api "$editor" PUT spaces/support/sources/wiki/nimbus "$doc" | jq -er .id)
+question='How long is the Nimbus refund window?'
+printf '%s\n' "$reader" | ./ai-brain -socket "$work/api.sock" research "$question"
 ```
 
 The response is `evidence`. The text is an excerpt from a specific source. Open the original when deciding whether to use it. An exact reviewed answer takes precedence on the next lookup.
 
 ```bash
 proposal=$(jq -nc --arg id "$source_id" --arg q "$question" \
-  '{question:$q,answer:"The incident commander.",source:$id,revision:1,passage:1}')
+  '{question:$q,answer:"Customers have 14 calendar days from purchase.",source:$id,revision:1,passage:1}')
 memory=$(api "$reader" POST memories "$proposal" | jq -er .id)
-api "$editor" GET spaces/ops/reviews | jq
+api "$editor" GET spaces/support/reviews | jq
 # Sam checks the answer against the cited text before approving it.
 api "$editor" PUT "memories/$memory" '{"state":"approved","revision":1}'
-printf '%s\n' "$reader" | ./company-brain -socket "$work/api.sock" research "$question"
-api "$editor" PUT spaces/ops/sources/wiki/atlas '{"withdraw":true,"revision":2}'
-printf '%s\n' "$reader" | ./company-brain -socket "$work/api.sock" research "$question"
+printf '%s\n' "$reader" | ./ai-brain -socket "$work/api.sock" research "$question"
+api "$editor" PUT spaces/support/sources/wiki/nimbus '{"withdraw":true,"revision":2}'
+printf '%s\n' "$reader" | ./ai-brain -socket "$work/api.sock" research "$question"
 kill "$pid"
 wait "$pid"
 trap - EXIT
@@ -100,8 +100,8 @@ For numerical questions use [the analytics tools](KNOWLEDGE.md) to inspect a gov
 ## Local AI and agent tools
 
 ```sh
-printf '%s\n' "$reader" | ./company-brain -socket "$socket" -model "$approved_local_model" research 'What changed in Atlas?'
-WALLCHECK_TOKEN_FILE="$private_token_file" ./company-brain -socket "$socket" brain-mcp
+printf '%s\n' "$reader" | ./ai-brain -socket "$socket" -model "$approved_local_model" research 'How long is the Nimbus refund window?'
+WALLCHECK_TOKEN_FILE="$private_token_file" ./ai-brain -socket "$socket" brain-mcp
 ```
 
 The model option requires a separately installed local Ollama service on loopback. The CLI sends the question and authorized candidate excerpts to the selected model. The model returns up to three distinct passage numbers or abstains. The client checks the selection, repeats the authorized read with the first snapshot, and renders only server-supplied text. There is no free-form generation or write action. Review the model service, retention, network egress and logs before using it with company data. The default path makes no model calls.

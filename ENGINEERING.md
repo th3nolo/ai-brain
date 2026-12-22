@@ -72,10 +72,10 @@ This is a narrow adaptation of [Grab Engineering's merged-change replay](https:/
 
 | Change | Existing files changed / eligible | Names alone | With references |
 | --- | ---: | ---: | ---: |
-| [Governed reports](https://github.com/th3nolo/ethical-walls-poc/pull/1) | 3 / 6 | 0 / 3 | 1 / 3 |
-| [Account controls](https://github.com/th3nolo/ethical-walls-poc/pull/2) | 6 / 10 | 0 / 3 | 2 / 3 |
-| [Dimensional metrics](https://github.com/th3nolo/ethical-walls-poc/pull/3) | 6 / 11 | 1 / 3 | 2 / 3 |
-| [Analyst guidance](https://github.com/th3nolo/ethical-walls-poc/pull/4) | 5 / 13 | 1 / 3 | 2 / 3 |
+| [Governed reports](https://github.com/th3nolo/ai-brain/pull/1) | 3 / 6 | 0 / 3 | 1 / 3 |
+| [Account controls](https://github.com/th3nolo/ai-brain/pull/2) | 6 / 10 | 0 / 3 | 2 / 3 |
+| [Dimensional metrics](https://github.com/th3nolo/ai-brain/pull/3) | 6 / 11 | 1 / 3 | 2 / 3 |
+| [Analyst guidance](https://github.com/th3nolo/ai-brain/pull/4) | 5 / 13 | 1 / 3 | 2 / 3 |
 
 Precision was 16.7% with names and 58.3% with references. Mean recall was 9.2% and 35.0%. Drawing three distinct files uniformly would give **50.8% expected precision** and **32.6% expected recall**. For each merge those expectations are changed files divided by candidates and three divided by candidates. This matters because the changes were broad and the original service was small.
 

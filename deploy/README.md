@@ -8,7 +8,7 @@ The gateway must authenticate remote clients, use TLS, map identities to individ
 
 ## Upgrading existing instances
 
-Company Brain 0.13.0 uses schema v12. The existing wallcheck service account, unit and database path are unchanged. Back up the database before upgrading. The developer commands do not require access to service state.
+AI Brain 0.13.0 uses schema v12. The existing wallcheck service account, unit and database path are unchanged. Back up the database before upgrading. The developer commands do not require access to service state.
 
 1. Stop traffic and the old service. Verify your recovery copy before opening the database with the new release. Review any existing custom systemd overrides and switch clients to the Unix socket.
 2. Check all parent directories are trusted. The state directory must be owned by the service user with mode 0700. Existing database, WAL, shared memory and journal files must be regular files with one link, owned by that user with mode 0600. Never discard sidecars during an upgrade.
@@ -25,11 +25,11 @@ Company Brain 0.13.0 uses schema v12. The existing wallcheck service account, un
 Use a Linux host with systemd, glibc compatible with the build host and the matching CPU architecture. Build from source with `make package` or obtain a trusted archive and digest. Compare the checksum against a digest from a trusted channel before executing code. Extract as an unprivileged user in a fresh private directory. The example uses x86-64.
 
 ```sh
-sha256sum -c company-brain-0.13.0-linux-amd64.tar.gz.sha256
-tar -xzf company-brain-0.13.0-linux-amd64.tar.gz
-cd company-brain-0.13.0-linux-amd64
+sha256sum -c ai-brain-0.13.0-linux-amd64.tar.gz.sha256
+tar -xzf ai-brain-0.13.0-linux-amd64.tar.gz
+cd ai-brain-0.13.0-linux-amd64
 sha256sum -c MANIFEST.sha256
-./company-brain version
+./ai-brain version
 ```
 
 Run these commands with installation privileges after checking the extracted files. The installer verifies the manifest and installs the binary, service, sysusers configuration and documentation. It never starts the service. Check that any existing account or group bearing these names belongs to this installation.
@@ -64,7 +64,7 @@ maya_key=$(operator enable maya)
 
 Disabling drops incoming grants and team membership. Recreate required shares and grants explicitly. Ownership and administrator status survive. An expired token can be rotated. Only `enable` reactivates a disabled identity. A team command replaces up to 2,000 members atomically. Empty teams keep existing team shares and reports. Never recycle a team ID for another group.
 
-Use the [README](../README.md#run-the-service) and [analytics examples](../ANALYTICS.md#run-it) with the following client wrapper in a shell that has socket access. The examples assume fresh accounts and a populated team.
+Use the [restricted workspace setup](../RESTRICTED.md#run-the-service) and [analytics examples](../ANALYTICS.md#run-it) with the following client wrapper in a shell that has socket access. The examples assume fresh accounts and a populated team.
 
 ```sh
 api() {

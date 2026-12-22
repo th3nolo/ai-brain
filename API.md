@@ -1,6 +1,6 @@
 # HTTP API
 
-Start with [Company Brain research, ingestion and memory review](BRAIN.md#research-contract) under `/v1/brain`. The transport and authentication rules here apply to that namespace too.
+Start with [AI Brain research, ingestion and memory review](BRAIN.md#research-contract) under `/v1/brain`. The transport and authentication rules here apply to that namespace too.
 
 The Linux package listens on `/run/wallcheck/api.sock`. The development command defaults to `127.0.0.1:8080`. All routes except `GET /healthz` require `Authorization: Bearer <token>`. The local operator issues tokens with the CLI. User IDs in headers or JSON cannot select the acting user.
 

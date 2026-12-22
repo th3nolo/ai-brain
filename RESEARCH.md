@@ -1,6 +1,6 @@
-# Company Brain design review
+# AI Brain design review
 
-**Start with a question an employee needs answered.** A release engineer asks who can approve an Atlas rollback. The system finds the decision and runbook they can read, identifies the responsible team, and shows the exact supporting passages. When guidance differs, the system asks which context applies. A team member can propose the missing answer and a steward can approve it. When the runbook changes, its old answers leave search.
+**Start with a question an employee needs answered.** A support specialist asks how long a customer has to request a refund. The system finds the policy and discussion they can read, identifies the responsible team, and shows the exact supporting passages. When guidance differs, the system asks which context applies. A team member can propose the missing answer and a steward can approve it. When the policy changes, its old answers leave search.
 
 The employee, subject expert and source operator are the primary users. Chat, command-line clients, MCP hosts and department-specific assistants are ways to reach the same knowledge. Source permissions, freshness and provenance are requirements for every release.
 

@@ -8,7 +8,7 @@ This is a single-host adaptation of [Cloudflare’s Town Lake and Skipper archit
 
 Run `make smoke` for a disposable example. The [script](scripts/smoke.sh) creates a chat under matter A, attaches a matter B file, and records 30 minutes against the chat. The CLI and a team report both return 30. The owner detaches the file and an admin blocks the reader from B. Even after restarting, the reader sees no rows. The owner still sees 30. Removing the dataset grant returns 403.
 
-For a persistent example, use the [README setup](README.md#run-the-service) through the file share, keeping the server running. With a new database, the following grants Maya and Leo one hour to use the reviewed worklog fields.
+For a persistent example, use the [restricted workspace setup](RESTRICTED.md#run-the-service) through the file share, keeping the server running. With a new database, the following grants Maya and Leo one hour to use the reviewed worklog fields.
 
 ```sh
 api "$admin" GET analytics/catalog
