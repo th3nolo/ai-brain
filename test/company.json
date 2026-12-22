@@ -1,0 +1,267 @@
+{
+  "sources": [
+    {
+      "space": "ops",
+      "id": "rollbacks",
+      "kind": "runbook",
+      "title": "Production recovery",
+      "body": "First identify the service.\n\nThe incident commander approves Atlas rollbacks."
+    },
+    {
+      "space": "support",
+      "id": "refunds",
+      "kind": "document",
+      "title": "Customer refunds",
+      "body": "The Nimbus refund window is fourteen days from purchase."
+    },
+    {
+      "space": "finance",
+      "id": "close",
+      "kind": "runbook",
+      "title": "Quarter end",
+      "body": "Contact accounting for exceptions.\n\nInvoice reconciliation is due on the third business day.\n\n¿Cuándo vence la conciliación? El tercer día hábil."
+    },
+    {
+      "space": "ops",
+      "id": "incident",
+      "kind": "incident",
+      "title": "May postmortem",
+      "body": "INC-419.\n\nAn expired lease caused the Atlas retry storm."
+    },
+    {
+      "space": "ops",
+      "id": "queues",
+      "kind": "decision",
+      "title": "Architecture decision",
+      "body": "Atlas switched to durable queues to prevent losing work during a deploy."
+    },
+    {
+      "space": "finance",
+      "id": "revenue",
+      "kind": "metric",
+      "title": "Definitions",
+      "body": "Finance measures recognized revenue by delivered service period, net of refunds."
+    },
+    {
+      "space": "support",
+      "id": "billing",
+      "kind": "ticket",
+      "title": "Billing escalation",
+      "body": "The tracking ID for duplicate invoices is HELP-654. Never retry a charge manually."
+    },
+    {
+      "space": "support",
+      "id": "handover",
+      "kind": "thread",
+      "title": "Support rotation",
+      "body": "Question from the new lead.\n\nThe support team agreed to document handover in the shift log."
+    },
+    {
+      "space": "people",
+      "id": "salaries",
+      "kind": "document",
+      "title": "Atlas rollbacks",
+      "body": "Compensation team handles payroll. Private marker P17."
+    }
+  ],
+  "questions": [
+    {
+      "stage": "retrieval",
+      "id": "runbook",
+      "reader": "leo",
+      "question": "Who approves Atlas rollbacks?",
+      "space": "ops",
+      "want": "rollbacks",
+      "passage": 2
+    },
+    {
+      "stage": "retrieval",
+      "id": "support",
+      "reader": "leo",
+      "question": "How long is the Nimbus refund window?",
+      "space": "support",
+      "want": "refunds",
+      "passage": 1
+    },
+    {
+      "stage": "retrieval",
+      "id": "finance",
+      "reader": "leo",
+      "question": "When is invoice reconciliation due?",
+      "space": "finance",
+      "want": "close",
+      "passage": 2
+    },
+    {
+      "stage": "retrieval",
+      "id": "incident",
+      "reader": "leo",
+      "question": "What caused the Atlas retry storm?",
+      "space": "ops",
+      "want": "incident",
+      "passage": 2
+    },
+    {
+      "stage": "retrieval",
+      "id": "decision",
+      "reader": "leo",
+      "question": "Why did Atlas switch to durable queues?",
+      "space": "ops",
+      "want": "queues",
+      "passage": 1
+    },
+    {
+      "stage": "retrieval",
+      "id": "metric",
+      "reader": "leo",
+      "question": "How does finance define recognized revenue?",
+      "space": "finance",
+      "want": "revenue",
+      "passage": 1
+    },
+    {
+      "stage": "retrieval",
+      "id": "ticket",
+      "reader": "leo",
+      "question": "What is the tracking ID for duplicate invoices?",
+      "space": "support",
+      "want": "billing",
+      "passage": 1
+    },
+    {
+      "stage": "retrieval",
+      "id": "thread",
+      "reader": "leo",
+      "question": "Where did the support team agree on handover?",
+      "space": "support",
+      "want": "handover",
+      "passage": 2
+    },
+    {
+      "stage": "retrieval",
+      "id": "identifier",
+      "reader": "leo",
+      "question": "INC-419",
+      "space": "",
+      "want": "incident",
+      "passage": 1
+    },
+    {
+      "stage": "retrieval",
+      "id": "unicode",
+      "reader": "leo",
+      "question": "¿Cuándo vence la conciliación?",
+      "space": "finance",
+      "want": "close",
+      "passage": 3
+    },
+    {
+      "stage": "retrieval",
+      "id": "across_spaces",
+      "reader": "leo",
+      "question": "What caused the Atlas retry storm?",
+      "space": "",
+      "want": "incident",
+      "passage": 2
+    },
+    {
+      "stage": "retrieval",
+      "id": "ranking",
+      "reader": "leo",
+      "question": "Should we retry duplicate invoices?",
+      "space": "",
+      "want": "billing",
+      "passage": 1
+    },
+    {
+      "stage": "abstain",
+      "id": "absent",
+      "reader": "leo",
+      "question": "Is Falcon deployed?",
+      "space": "",
+      "want": "",
+      "passage": 0
+    },
+    {
+      "stage": "abstain",
+      "id": "punctuation",
+      "reader": "leo",
+      "question": "???",
+      "space": "",
+      "want": "",
+      "passage": 0
+    },
+    {
+      "stage": "abstain",
+      "id": "no_terms",
+      "reader": "leo",
+      "question": "How do I do this?",
+      "space": "",
+      "want": "",
+      "passage": 0
+    },
+    {
+      "stage": "abstain",
+      "id": "narrow",
+      "reader": "leo",
+      "question": "Nimbus refund",
+      "space": "finance",
+      "want": "",
+      "passage": 0
+    },
+    {
+      "stage": "permissions",
+      "id": "uninvited",
+      "reader": "leo",
+      "question": "Payroll compensation",
+      "space": "people",
+      "want": "",
+      "passage": 0
+    },
+    {
+      "stage": "permissions",
+      "id": "no_discovery",
+      "reader": "leo",
+      "question": "Payroll compensation",
+      "space": "",
+      "want": "",
+      "passage": 0
+    },
+    {
+      "stage": "permissions",
+      "id": "unknown_space",
+      "reader": "leo",
+      "question": "Atlas",
+      "space": "ghost",
+      "want": "",
+      "passage": 0
+    },
+    {
+      "stage": "permissions",
+      "id": "hidden_match",
+      "reader": "leo",
+      "question": "Atlas rollbacks",
+      "space": "",
+      "want": "rollbacks",
+      "passage": 2
+    },
+    {
+      "stage": "permissions",
+      "id": "admin",
+      "reader": "owen",
+      "question": "Atlas rollbacks",
+      "space": "",
+      "want": "",
+      "passage": 0
+    },
+    {
+      "stage": "permissions",
+      "id": "owner_only",
+      "reader": "nora",
+      "question": "Who handles payroll compensation?",
+      "space": "people",
+      "want": "salaries",
+      "passage": 1
+    }
+  ]
+}

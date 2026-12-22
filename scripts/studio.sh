@@ -20,7 +20,9 @@ revision=$(git rev-parse HEAD)
 jq -e --arg revision "$revision" '
   .wallcheck.behavior.revision==$revision and
   any(.wallcheck.behavior.facts[]; .kind=="guard") and
-  any(.wallcheck.behavior.facts[]; .kind=="assertion" and (.links|length)>0)
+  any(.wallcheck.behavior.facts[]; .kind=="invariant" and (.links|length)>0) and
+  any(.wallcheck.behavior.facts[]; .kind=="counterexample" and .contract!=null) and
+  (.wallcheck.behavior.contracts|length)>0
 ' "$work/behavior.json"
 jq -S 'del(.wallcheck.behavior)' "$work/behavior.json" >"$work/projected.json"
 jq -S . "$work/source.json" | cmp - "$work/projected.json"

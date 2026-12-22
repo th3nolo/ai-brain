@@ -63,6 +63,22 @@ owner=$(run_cli add owner owner@firm.example)
 reader=$(run_cli add reader reader@firm.example)
 run_cli team deal owner reader
 start_server "${1:-tcp}"
+
+# A real team publishes a decision, reviews the answer, then withdraws it.
+request "$admin" PUT brain/spaces/ops 200 '{"name":"Operations","team":"deal","steward":"owner","expected_version":0}'
+decision='Who approves Atlas rollbacks?'
+expires=$(($(date +%s)+3600))
+request "$owner" PUT brain/spaces/ops/sources/wiki/atlas 200 "{\"revision\":1,\"kind\":\"runbook\",\"title\":\"Atlas rollbacks\",\"body\":\"The incident commander approves Atlas rollbacks.\",\"expires_at\":$expires}"
+source_id=$(jq -er .id "$tmp/response")
+request "$admin" GET "brain/sources/$source_id" 404
+printf '%s\n' "$reader" | ./company-brain "${endpoint[@]}" research "$decision" | jq -e '.status=="evidence" and .evidence[0].passage==1'
+request "$reader" POST brain/memories 200 "{\"source\":\"$source_id\",\"revision\":1,\"passage\":1,\"question\":\"$decision\",\"answer\":\"The incident commander.\"}"
+memory_id=$(jq -er .id "$tmp/response")
+request "$owner" PUT "brain/memories/$memory_id" 200 '{"state":"approved","revision":1}'
+printf '%s\n' "$reader" | ./company-brain "${endpoint[@]}" research "$decision" | jq -e '.status=="reviewed" and .answer=="The incident commander."'
+request "$owner" PUT brain/spaces/ops/sources/wiki/atlas 200 '{"withdraw":true,"revision":2}'
+printf '%s\n' "$reader" | ./company-brain "${endpoint[@]}" research "$decision" | jq -e '.status=="insufficient" and .evidence==[]'
+
 for matter in A B; do
   request "$admin" PUT "matters/$matter" 200 '{"name":"Deal","client":"Example"}'
   request "$admin" PUT "matters/$matter/wall" 200 '{"mode":"open","emails":[],"expected_version":0}'

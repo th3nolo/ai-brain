@@ -49,3 +49,28 @@ python3 tools/behavior/knowledge.py index "$repo" "$sha" new.json --reuse old.js
 ```
 
 The connector reads regular blobs at the target commit. It limits individual entries to 2 MiB, the total to 32 MiB and the file count to 512. A digest mismatch stops the operation. Matching source paths, byte digests and parser identity allow reuse of the static analysis. Changed sources trigger a complete parse. The connector always replaces change summaries with the target revision's first-parent history. This avoids relying on a cache for permission and protects against accidental mixing of generations. A digest alone cannot establish who created a file or authorize a reader. Keep the input and index in the same trusted repository scope.
+
+## Run one contract
+
+A contract refers to the original named test. Each rule cites a physical assertion in that test. Its ID starts with `C` and binds the path, whole test file SHA-256 and name. A changed test file requires a new index. The full index digest and commit must come from a trusted source. The short ID alone conveys no trust.
+
+- In Wallcheck, a test failure guard or successful HTTP expectation is an invariant for the fixture. A 4xx or 5xx expectation supplies a counterexample to accepting that request. These redacted rules preserve the expected status or a failure condition.
+- For infra-lens, the extractor recognizes single, literal top-level names using `node:test` and direct equality assertions from `node:assert/strict`. It records fixture context, expected value and a contrasting result. False, null, undefined, zero and empty arrays are tagged as counterexamples. For example, an empty result on an unsupported file contradicts a claim that every file produces a match. These categories are heuristics. A zero can be an ordinary result.
+- The contrasting result is generated. It is never injected into production code or used to grade a change. The runner executes the original test, including setup and all its assertions. A passing test does not show that every branch ran or that the requirement still applies.
+
+Use a trusted, quiescent checkout and a low-privilege Linux worker with Bubblewrap, user namespaces and a merged /usr layout. For Wallcheck, install the Go toolchain, C compiler, SQLite module cache and build prerequisites first. For infra-lens, install a system Node 22+ and Git. Some tests need additional tools or fixtures outside the snapshot. See the developer test execution section in SECURITY.md.
+
+From the Wallcheck root, after building a trusted binary, run the following. This example pins a graph you just generated locally. For a transferred graph use the digest from the trusted publisher.
+
+```sh
+umask 077
+mkdir -p dist
+sha=$(git rev-parse HEAD)
+index=dist/behavior.json
+./wallcheck -behavior map "$sha" >"$index"
+digest=$(sha256sum "$index" | cut -d' ' -f1)
+key=$(jq -er '.wallcheck.behavior.contracts | to_entries[] | select(.value.name=="TestDomainContracts") | .key' "$index")
+python3 tools/behavior/knowledge.py check "$index" "$key" --repo . --revision "$sha" --sha256 "$digest"
+```
+
+For infra-lens, choose an ID returned by `search` and substitute the pinned index, checkout and revision from the indexing example. Add `--with-edits` to include changes to existing production files when HEAD matches the selected revision. The overlay includes root Go and SQL files and internal/engineering Go sources, or direct infra-lens/src and bin modules and the organization checker. Tests stay pinned. New files are omitted. A missing tracked production file stops replay. The JSON receipt lists changed paths and byte digests. Only `pass` exits zero. A timeout or unavailable runner leaves the result unknown. A test failure requires inspecting the cited test. Test output stays out of the receipt.

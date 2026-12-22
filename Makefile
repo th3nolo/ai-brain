@@ -6,6 +6,7 @@ VERSION := $(shell cat VERSION)
 build:
 	CGO_ENABLED=1 go build -mod=readonly -trimpath -buildvcs=false -buildmode=pie -tags '$(TAGS)' \
 	  -ldflags="-X main.version=$(VERSION) -linkmode=external -extldflags=-Wl,-z,relro,-z,now,-z,noexecstack" -o wallcheck .
+	ln -f wallcheck company-brain
 
 check:
 	go mod verify
@@ -27,13 +28,15 @@ security: build
 
 evals:
 	mkdir -p dist
-	@status=0; go test -tags '$(TAGS)' -race -count=1 -json -run '^Test(Metric|AnalystTrials|Knowledge)' ./... >dist/metric-evals.jsonl || status=$$?; \
+	@status=0; go test -tags '$(TAGS)' -race -count=1 -json -run '^Test(Metric|AnalystTrials|Knowledge|CompanyQuestions|Brain)' ./... >dist/metric-evals.jsonl || status=$$?; \
 	jq -s --arg revision "$$(git rev-parse HEAD 2>/dev/null || echo local)" --arg version "$(VERSION)" -f scripts/scorecard.jq dist/metric-evals.jsonl >dist/analyst-scorecard.json || exit 1; \
 	if test "$$status" -ne 0; then cat dist/metric-evals.jsonl; exit "$$status"; fi
 	jq -e '.cases>=15 and .verdicts.pass==.cases and .attempts==(.cases*3)' dist/analyst-scorecard.json
 	test "$$(grep -c '"Action":"pass".*"Test":"TestMetricEvaluations/' dist/metric-evals.jsonl)" -ge 24
 	jq -s --arg revision "$$(git rev-parse HEAD 2>/dev/null || echo local)" -f scripts/knowledge-scorecard.jq dist/metric-evals.jsonl >dist/knowledge-scorecard.json
 	jq -e '.cases>=22 and .passed==.cases' dist/knowledge-scorecard.json
+	jq -s --arg revision "$$(git rev-parse HEAD 2>/dev/null || echo local)" -f scripts/company-scorecard.jq dist/metric-evals.jsonl >dist/company-scorecard.json
+	jq -e '.cases>=29 and .passed==.cases and (.stages|length)==4' dist/company-scorecard.json
 
 studio: build
 	bash scripts/studio.sh

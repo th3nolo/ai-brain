@@ -1,11 +1,13 @@
 package engineering
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"maps"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,20 +16,61 @@ import (
 // The evidence schema is shared with the offline infra-lens retriever. It never
 // contains source excerpts, arguments, quoted values or arbitrary test output.
 type behaviorIndex struct {
-	Version  int            `json:"version"`
-	Revision string         `json:"revision"`
-	Symbols  map[string]int `json:"symbols"`
-	Facts    []behaviorFact `json:"facts"`
+	Contracts map[string]*goContract `json:"contracts,omitempty"`
+	Digests   map[string]string      `json:"digests,omitempty"`
+	Version   int                    `json:"version"`
+	Revision  string                 `json:"revision"`
+	Symbols   map[string]int         `json:"symbols"`
+	Facts     []behaviorFact         `json:"facts"`
 }
-type behaviorFact struct {
-	ID    int      `json:"id"`
-	File  string   `json:"file"`
+type goRule struct {
+	Kind        string `json:"kind"`
+	Line        int    `json:"line"`
+	End         int    `json:"end"`
+	Expectation string `json:"expectation"`
+}
+type goContract struct {
+	Path  string   `json:"path"`
+	SHA   string   `json:"sha256"`
+	Name  string   `json:"name"`
 	Line  int      `json:"line"`
 	End   int      `json:"end"`
-	Kind  string   `json:"kind"`
-	Owner string   `json:"owner"`
-	Text  string   `json:"text"`
-	Links []string `json:"links"`
+	Rules []goRule `json:"rules"`
+}
+
+var goTestName = regexp.MustCompile(`^Test[A-Z0-9_][A-Za-z0-9_]*$`)
+
+// Bind a redacted expectation to its entire named test. Helper methods,
+// benchmarks and arbitrary functions are never registered as commands.
+func contractTest(fn *ast.FuncDecl) bool {
+	if fn.Recv != nil || fn.Type.Results != nil || fn.Type.TypeParams != nil ||
+		!goTestName.MatchString(fn.Name.Name) || len(fn.Type.Params.List) != 1 {
+		return false
+	}
+	param := fn.Type.Params.List[0]
+	star, ok := param.Type.(*ast.StarExpr)
+	if !ok || len(param.Names) > 1 {
+		return false
+	}
+	sel, ok := star.X.(*ast.SelectorExpr)
+	if !ok || sel.Sel.Name != "T" {
+		return false
+	}
+	pkg, ok := sel.X.(*ast.Ident)
+	return ok && pkg.Name == "testing"
+}
+
+type behaviorFact struct {
+	Contract string   `json:"contract,omitempty"`
+	Rule     *int     `json:"rule,omitempty"`
+	ID       int      `json:"id"`
+	File     string   `json:"file"`
+	Line     int      `json:"line"`
+	End      int      `json:"end"`
+	Kind     string   `json:"kind"`
+	Owner    string   `json:"owner"`
+	Text     string   `json:"text"`
+	Links    []string `json:"links"`
 }
 
 // shape renders a restricted expression vocabulary. Unknown values are
@@ -138,7 +181,7 @@ func callExpectation(c *ast.CallExpr, routes []link) (string, string) {
 	return fmt.Sprintf("%s %s expects HTTP %d", method, area, status), routeEvidence(method, target, routes)
 }
 func behavioralIndex(sha string, files map[string]string, routes ...link) (*behaviorIndex, error) {
-	result := &behaviorIndex{Version: 1, Revision: sha, Symbols: map[string]int{}, Facts: []behaviorFact{}}
+	result := &behaviorIndex{Contracts: map[string]*goContract{}, Digests: map[string]string{}, Version: 1, Revision: sha, Symbols: map[string]int{}, Facts: []behaviorFact{}}
 	fset := token.NewFileSet()
 	line := func(p token.Pos) int { return fset.PositionFor(p, false).Line }
 	source := map[string]*ast.File{}
@@ -166,6 +209,9 @@ func behavioralIndex(sha string, files map[string]string, routes ...link) (*beha
 	total := 0
 	for _, file := range slices.Sorted(maps.Keys(source)) {
 		test := strings.HasSuffix(file, "_test.go")
+		if test {
+			result.Digests[file] = fmt.Sprintf("%x", sha256.Sum256([]byte(files[file])))
+		}
 		for _, d := range source[file].Decls {
 			fn, ok := d.(*ast.FuncDecl)
 			if !ok || fn.Body == nil || len(fn.Name.Name) > 128 || test && !strings.HasPrefix(fn.Name.Name, "Test") {
@@ -187,12 +233,35 @@ func behavioralIndex(sha string, files map[string]string, routes ...link) (*beha
 			if links == nil {
 				links = []string{}
 			}
+			var key string
+			if test && contractTest(fn) {
+				hash := sha256.Sum256([]byte(file + "\x00" + result.Digests[file] + "\x00" + fn.Name.Name))
+				key = fmt.Sprintf("C%x", hash[:6])
+				if result.Contracts[key] != nil {
+					return nil, fmt.Errorf("duplicate contract ID")
+				}
+			}
 			add := func(n ast.Node, kind, text string, related []string) {
 				if text == "" || len(text) > 384 || total > 1<<20 {
 					return
 				}
 				total += len(file) + len(text) + len(fn.Name.Name) + len(related)*128 + 96
-				result.Facts = append(result.Facts, behaviorFact{len(result.Facts), file, line(n.Pos()), line(n.End()), kind, fn.Name.Name, text, related})
+				fact := behaviorFact{ID: len(result.Facts), File: file, Line: line(n.Pos()), End: line(n.End()), Kind: kind, Owner: fn.Name.Name, Text: text, Links: related}
+				if key != "" && kind == "assertion" && (strings.Contains(text, "expects HTTP ") || strings.HasPrefix(text, "fails when ")) {
+					contract := result.Contracts[key]
+					if contract == nil {
+						contract = &goContract{Path: file, SHA: result.Digests[file], Name: fn.Name.Name, Line: line(fn.Pos()), End: line(fn.End())}
+						result.Contracts[key] = contract
+					}
+					fact.Kind = "invariant"
+					if strings.Contains(text, "HTTP 4") || strings.Contains(text, "HTTP 5") {
+						fact.Kind = "counterexample"
+					}
+					pos := len(contract.Rules)
+					fact.Contract, fact.Rule = key, &pos
+					contract.Rules = append(contract.Rules, goRule{Kind: fact.Kind, Line: fact.Line, End: fact.End, Expectation: text})
+				}
+				result.Facts = append(result.Facts, fact)
 			}
 			ast.Inspect(fn.Body, func(n ast.Node) bool {
 				if total > 1<<20 {

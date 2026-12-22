@@ -5,7 +5,7 @@ export LC_ALL=C
 umask 022
 version=$(cat VERSION)
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $(go env GOOS) == linux ]]
-name="wallcheck-$version-linux-$(go env GOARCH)"
+name="company-brain-$version-linux-$(go env GOARCH)"
 mkdir -p dist
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
@@ -13,9 +13,11 @@ root=$work/$name
 mkdir -p "$root/deploy" "$root/guidance"
 install -m 0644 guidance/{knowledge,runbook}.md guidance/domains.json "$root/guidance"
 install -m 0755 wallcheck deploy/install.sh "$root"
-install -m 0644 README.md SECURITY.md ANALYTICS.md CONTEXT.md KNOWLEDGE.md ENGINEERING.md API.md "$root"
+ln "$root/wallcheck" "$root/company-brain"
+install -m 0644 README.md BRAIN.md RESEARCH.md SECURITY.md ANALYTICS.md CONTEXT.md KNOWLEDGE.md ENGINEERING.md API.md "$root"
 mkdir "$root/engineering"
-install -m 0644 tools/behavior/{behavior.py,knowledge.py,harvest.mjs,graph.mjs,package.json,package-lock.json,test_behavior.py} "$root/engineering"
+install -m 0644 tools/behavior/{behavior.py,contracts.py,runner.py,contracts.mjs,knowledge.py,harvest.mjs,graph.mjs,package.json,package-lock.json,test_behavior.py} "$root/engineering"
+install -m 0644 dist/company-scorecard.json "$root/engineering"
 install -m 0644 tools/behavior/README.md "$root/engineering/BEHAVIOR.md"
 if [[ -n ${INFRA_LENS_ROOT:-} ]]; then
   install -m 0644 dist/{infra-spec.json,wallcheck-studio.html,replay.json,LICENSE.infra-lens} "$root/engineering"
@@ -34,7 +36,7 @@ install -m 0644 "$(go list -m -f '{{.Dir}}' github.com/mattn/go-sqlite3)/LICENSE
   readelf -lW ./wallcheck | grep -Eq 'GNU_STACK .* RW '
   readelf -h ./wallcheck | grep -Eq 'Type: +DYN'
   shopt -s nullglob
-  sha256sum wallcheck install.sh *.md BUILDINFO LICENSE.* deploy/* guidance/* engineering/* >MANIFEST.sha256
+  sha256sum company-brain wallcheck install.sh *.md BUILDINFO LICENSE.* deploy/* guidance/* engineering/* >MANIFEST.sha256
 )
 archive="$name.tar.gz"
 tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$work" -cf - "$name" | gzip -n >"$work/$archive"

@@ -1,54 +1,55 @@
-# Wallcheck
+# Company Brain
 
-A Linux service for enforcing legal matter restrictions on files, projects, conversations, retrieval, and shared analytics. It runs as a single Go binary with an embedded SQLite schema. The server starts empty and uses its own identities, grants, and policy records.
+Company Brain helps employees find company decisions, runbooks, documents, support tickets and conversations, then turn recurring questions into answers their team can verify. Each result points to a source revision, passage and steward. The system can show conflicting answers and say when the available evidence is insufficient.
 
-[Install the Linux package](#one-linux-package) · [Security review](SECURITY.md) · [Run the service](#run-the-service) · [HTTP API](API.md) · [Analytics and questions](ANALYTICS.md) · [Analyst guidance](CONTEXT.md) · [Knowledge tools and MCP](KNOWLEDGE.md) · [Engineering map and replay](ENGINEERING.md) · [Linux operations](deploy/README.md) · [Optional browser simulator](https://th3nolo.github.io/ethical-walls-poc/)
+[Interactive walkthrough](https://th3nolo.github.io/ethical-walls-poc/) · [Try the research workflow](BRAIN.md#try-it-with-a-clean-workspace) · [Research API and agent tools](BRAIN.md#research-contract) · [Product priorities and 29 references](RESEARCH.md) · [Operations](deploy/README.md) · [Security review](SECURITY.md)
+
+## What an employee sees
+
+**Who approves Atlas rollbacks?** The first search returns the incident runbook and the excerpt naming the incident commander. A teammate proposes a short answer. After the operations steward checks the source, the next person receives the reviewed answer with its citation. When the runbook changes, the old answer disappears from research.
+
+| Job | How it works |
+| --- | --- |
+| Research a decision | Search across sources the caller can read. Narrow results by team space or record type. Open the exact revision and passage behind a result while it remains current. |
+| Preserve team knowledge | Propose a source-backed answer. A separate steward approves or retires it. Expiry, withdrawal and team revocation take effect on subsequent reads. |
+| Work with an assistant | Call `company_research` from a trusted MCP host. The optional local model can select passages and abstain. The client checks source visibility again after inference. |
+| Verify a number | Use [governed analytics](ANALYTICS.md) to preview and run a reviewed calculation with a defined grain and source. |
+| Investigate a code change | Use the separate [engineering tools](ENGINEERING.md) for repository structure, executable behavioral contracts and historical replay. |
 
 ## One Linux package
 
-Wallcheck 0.12.0 ships the ethical wall service, governed analytics and question CLI together. Both APIs use the same account, transaction, audit log and SQLite database. The package includes a systemd unit, service account definition, installer, documentation and build metadata. Production mode uses a Unix socket. The browser simulator remains a separate learning aid.
+Company Brain 0.13.0 runs as one Go program with a private SQLite database per organization. Source connectors push updates over HTTP. Search and review work offline. The existing `wallcheck` executable name, service unit and data paths are retained for upgrades. The two executable names refer to the same program. **Back up before migrating to schema v12.** Existing data is never copied into the company index automatically.
 
-[Governed retrieval](KNOWLEDGE.md) returns cited plans under the reader’s current grants. The same binary includes an optional local MCP adapter for evidence and plan previews. Readers can forget private mappings. See the [design references](KNOWLEDGE.md#design-references) for the engineering articles behind the implementation.
-
-[Local embedding search](ANALYTICS.md#local-embedding-search) suggests an authorized query for unfamiliar phrasing. Review the SQL before confirming a match. [Confirmed matches and corrections](ANALYTICS.md#learning-from-confirmations) teach private memory and leave shared guidance under steward control.
-
-[Collective learning](ANALYTICS.md#collective-proposals-from-recurring-corrections) proposes matching corrections from three or more consenting users for steward review. [Impact reports](ANALYTICS.md#measuring-collective-learning-accuracy) compare approved and previous calculations against reader assessments and flag regressions.
-
-[Semantic memory](ANALYTICS.md#semantic-memory-and-organization-sharing) recognizes supported paraphrases and lets stewards approve nominated plans for the organization. Back up before upgrading to schema v11.
-
-Build on Linux with a current patched Go toolchain, GCC, Make, Bash, binutils, GNU tar, gzip, curl and jq. From a checkout, run the following commands.
+Build with a patched Go toolchain, GCC, Make, Bash, binutils, GNU tar, gzip, curl and jq on Linux.
 
 ```sh
 make package
 (cd dist && sha256sum -c *.tar.gz.sha256)
 ```
 
-The build verifies a clean staged installation by running the end-to-end scenario from the extracted package. Follow the [installation guide](deploy/README.md#installation) and [deployment checklist](SECURITY.md#before-accepting-real-records). **Existing systems must back up before upgrade. Tokens issued before schema v3 expire 24 hours after their first migration through v3.**
+The package build rehearses installation and a complete source-to-answer workflow. [Run the quickstart](BRAIN.md) from the checkout or unpacked release. See the [installation guide](deploy/README.md#installation) for persistent state.
+
+## Product direction
+
+[Notion](https://www.notion.com/a-new-shape-for-work) and [Stripe](https://stripe.dev/blog/meet-stripes-knowledge-ai-platform) inform the shared workspace and departmental ownership model. [Alaan](https://engineering.alaan.com/blog/how-we-built-alaans-brain) informs transparent retrieval. [Meta](https://engineering.fb.com/2026/09/02/ml-applications/organizational-second-brain-ai-learns-from-experts/) informs reviewed corrections. [Ramp](https://engineering.ramp.com/post/meet-ramp-research), [Shopify](https://shopify.engineering/under-the-river) and [Cloudflare](https://blog.cloudflare.com/internal-ai-engineering-stack/) inform how people and agents reach the same knowledge through different tools. The [design review](RESEARCH.md) ties all 29 sources to implementation choices and follow-up work.
+
+This release targets a single-host pilot. Built-in retrieval is lexical, with optional local model selection. Managed connectors, conversation history, enterprise SSO and distributed search are still future work. Review team boundaries and the [deployment checklist](SECURITY.md#before-accepting-real-records) before ingesting confidential content.
+
+## Specialist tools
+
+[Analytics and questions](ANALYTICS.md) · [Metric definitions and guidance](CONTEXT.md) · [Plan retrieval and MCP](KNOWLEDGE.md) · [Source maps and executable contracts](ENGINEERING.md) · [HTTP reference](API.md)
 
 ## Which files might a change affect?
 
 The CI package includes an offline [infra-lens](https://github.com/th3nolo/infra-lens) map in `engineering/wallcheck-studio.html` and a paired replay in `engineering/replay.json`. Select an HTTP handler to inspect references to other service files. These tools work from committed source and run separately from customer requests. The developer tools do not open the database. Upgrading the service from 0.5.0 or 0.6.0 migrates schema v5 to v11.
 
-For test expectations, HTTP response contracts and guard conditions, run `./wallcheck -behavior map` from a full checkout. The [behavioral evidence guide](ENGINEERING.md#look-up-behavioral-evidence) covers local search and the optional infra-lens connector.
+For test expectations, HTTP response contracts and guard conditions, run `./wallcheck -behavior map` from a full checkout. The [behavioral evidence guide](ENGINEERING.md#look-up-behavioral-evidence) covers local search and the optional infra-lens connector. The graph links fixture-specific invariants and counterexamples to named tests. Developers can replay a selected test offline with `knowledge.py check` on Linux.
 
 From a full checkout, run `./wallcheck map` for the source graph or `./wallcheck replay` to repeat the comparison. The first four merges yielded seven correct file picks out of twelve with references and two with names alone. Uniform selection would average about six. This small test measures file selection only. See the [method, limitations and combined build](ENGINEERING.md) to reproduce the experiment or try a local model.
 
-## Inspiration
+## Optional restricted resources
 
-- Harvey’s [*Building Ethical Wall Enforcement Into Harvey*](https://www.harvey.ai/blog/building-ethical-wall-enforcement-into-harvey) by Shuaiwei Cui, Lilly Xia, and Nick Howlett (November 13, 2026) inspired the matter controls and persistent source history.
-- Cloudflare’s [*How we built Cloudflare’s data platform and an AI agent on top of it*](https://blog.cloudflare.com/our-unified-data-platform/) by Brian Brunner, Dmitry Alexeenko, and Matt Moen (May 28, 2026) inspired the governed catalog, query service and question interface.
-- Anthropic’s [self-service analytics practices](https://claude.com/es/resources/articles/how-anthropic-enables-self-service-data-analytics-with-claude) by Josh Cherry, Clement Peng, Johanne Jiao, Justin Leder and Chen Chang inspired the metric registry, paired guidance, provenance, correction feedback and evaluation suite.
-- [Dimensional modeling](https://en.wikipedia.org/wiki/Dimensional_modeling) informed the separate inventory and worklog facts, shared resource dimension and UTC calendar.
-- Navo Das at incident.io described [building an agentic data analyst](https://incident.io/blog/agentic-data-analyst-pt-i) and [evaluating agentic data systems](https://incident.io/blog/evals-for-agentic-data-systems). Those articles informed the query preview, domain routing, audit trace and three kinds of evaluation.
-- The nao [analytics evaluation guide](https://getnao.io/blog/analytics-agent-benchmark-context-stack/) and [context benchmark](https://getnao.io/blog/context-impact-analytics-agent/) inspired independent SQL comparisons, compact context and actionable result differences.
-- Pavlina Mitsou and Jonathan Warburton’s [Spotify Engineering article about domain expertise](https://engineering.atspotify.com/2026/6/encoding-your-domain-expert-the-context-layer-behind-spotifys-data-assistant) inspired stewardship of example pairs, scoped schema descriptions and health signals.
-- Sayam Bohra, Haotian Mi and Victor Huang at Grab Engineering described [replaying merged changes to evaluate a knowledge base](https://engineering.grab.com/replaying-merged-changes-knowledge-base-coding-agents-better). Their paired design inspired the historical file selection experiment.
-- [Cerebras Engineering](https://www.cerebras.ai/blog/how-we-built-our-knowledge-base) inspired the offline evidence schema, contextual snippets and rank fusion used in behavioral search.
-- Manuel Parra’s [infra-lens](https://github.com/th3nolo/infra-lens) provides the map format, path and impact queries, validator and offline Studio.
-
-Wallcheck is an independent project. It has no affiliation with the companies above. No external AI subscription is required.
-
-## The invariant
+The [Harvey engineering article](https://www.harvey.ai/blog/building-ethical-wall-enforcement-into-harvey) inspired the source-history safeguards in the restricted-resource subsystem. These controls apply to the separate files, projects and conversations API. Publishing content into a team knowledge space is an explicit act by a steward. Never use it to broaden a source audience.
 
 A reader must have a resource grant **and** clearance for **every** matter attached to the work.
 
@@ -111,7 +112,7 @@ reader=$(./wallcheck add leo leo@firm.example)
 pid=$!
 ```
 
-Once the listener starts, create a matter, open it to the two lawyers, and store a file.
+For the optional restricted-resource and analytics walkthrough, create a restricted workspace and store a file. For team knowledge, start with the [Company Brain example](BRAIN.md).
 
 ```sh
 api() {
@@ -132,10 +133,14 @@ Continue with the [analytics walkthrough](ANALYTICS.md#run-it) or stop the serve
 
 ## Verification and scope
 
+- `make evals` produces `dist/company-scorecard.json` with separate retrieval, abstention, permission and workflow checks. The [fictional questions](test/company.json) name the intended source and passage. The [walkthrough test](brain_walkthrough_test.go) verifies every example against the API. The packaged scorecard contains test IDs and outcomes only.
+- The optional model path uses a test transport for the credential boundary, malformed selections and access changes during inference. It needs separate quality checks with the deployed model.
+
+
 - `make security` runs govulncheck on source and binary. See [security review](SECURITY.md) for setup and scope.
 - `make test` checks formatting and module integrity, runs Go vet, and executes the [integration tests](service_test.go) under the race detector. Tests include concurrent policy writes, rollback on audit failure, and access after restarting.
 - The [SQL policy test](policy_test.go) checks 1,152 combinations of two walls, direct and team grants, team membership, admin status, and source removal.
-- `make simulator` runs the optional Node.js tests for the [standalone simulator](docs/). GitHub Pages uses fictional data and its own JavaScript implementation. The Go service never trusts browser decisions or serves fixture data.
+- `make simulator` runs the optional Node.js tests for the [restricted-resource simulator](docs/restricted.html). GitHub Pages uses fictional data and its own JavaScript implementation. The Go service never trusts browser decisions or serves fixture data.
 - A [systemd unit](deploy/wallcheck.service) and [operations guide](deploy/README.md) cover local installation, credential rotation, backup, and restore.
 
-**Deployment boundary.** This is a single-firm, single-host reference service. It serializes authorization transactions and uses local opaque bearer tokens. It accepts policy pushes and returns text for a caller’s model. It does not poll a provider, infer undeclared sources, host a model, or provide SSO, encrypted storage, distributed replication, or tamper-proof logs. Review the [trust assumptions](deploy/README.md#trust-boundaries) before using confidential information.
+**Deployment boundary.** This is a single-organization, single-host reference service. It serializes authorization transactions and uses local opaque bearer tokens. It accepts policy pushes and returns text for a caller’s model. It does not poll a provider, infer undeclared sources, host a model, or provide SSO, encrypted storage, distributed replication, or tamper-proof logs. Review the [trust assumptions](deploy/README.md#trust-boundaries) before using confidential information.

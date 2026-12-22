@@ -55,6 +55,9 @@ var impactSchema string
 //go:embed knowledge.sql
 var knowledgeSchema string
 
+//go:embed brain.sql
+var brainSchema string
+
 func init() {
 	sql.Register("wallcheck", &sqlite3.SQLiteDriver{ConnectHook: func(conn *sqlite3.SQLiteConn) error {
 		_, err := conn.Exec("PRAGMA trusted_schema=OFF; PRAGMA temp_store=MEMORY", nil)
@@ -127,7 +130,7 @@ func openDB(path string) (*sql.DB, error) {
 // Append in user_version order. Each script sets its own version.
 var migrations = [...]string{
 	schema, analyticsSchema, securitySchema, dimensionsSchema, contextSchema,
-	memorySchema, semanticSchema, feedbackSchema, collectiveSchema, impactSchema, knowledgeSchema,
+	memorySchema, semanticSchema, feedbackSchema, collectiveSchema, impactSchema, knowledgeSchema, brainSchema,
 }
 
 func migrate(db *sql.DB) error {
@@ -163,11 +166,11 @@ func migrate(db *sql.DB) error {
 	var objects int
 	err = tx.QueryRow(`SELECT count(*) FROM sqlite_schema
  WHERE (type='trigger' AND name IN ('remember_source','disable_person','record_work_day','withdraw_guidance','forget_person','expire_learnings','issue_generation','renew_generation'))
- OR (type='view' AND name IN ('readable','cleared','required','clearance','dim_resource','fact_inventory','fact_worklog'))`).Scan(&objects)
+ OR (type='view' AND name IN ('readable','cleared','required','clearance','dim_resource','fact_inventory','fact_worklog','brain_readers'))`).Scan(&objects)
 	if err != nil {
 		return err
 	}
-	if objects != 15 {
+	if objects != 16 {
 		return errors.New("incomplete enforcement schema")
 	}
 	return tx.Commit()

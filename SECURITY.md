@@ -1,12 +1,18 @@
-# Wallcheck security review
+# Company Brain security review
 
-## Decision for 0.12.0
+## Decision for 0.13.0
 
 Use the package for staging on a dedicated Linux host. Production approval depends on the environment and the data owner. This repository review covers the Go API, SQLite policies, migrations, CLI, optional planner boundary, build inputs and service unit. It uses local fixtures and dependency checks. It does not certify a deployment, provide an independent penetration test or establish regulatory compliance.
 
 One tenant owns one OS identity and one private database. The service trusts its host, operator, clock, policy authority and declared sources. A process running as the service UID can manage identities and read the database. A process with only socket access still needs its own bearer token.
 
 Reader assessments are voluntary. [Learning impact reports](ANALYTICS.md#measuring-collective-learning-accuracy) require the active dataset steward and omit windows with fewer than three eligible readers. The database links verdicts to audit events, so operators with direct database access can associate them with accounts. Protect snapshots accordingly. No report can withdraw guidance.
+
+## Team knowledge
+
+A space has a fixed team. Only current team members can read its content. Administrative privileges do not confer membership. A steward publishes complete source revisions and reviews answers. The server cannot verify upstream permissions or the truth of a human assertion. Treat each space as a single trust boundary, give it a dedicated team and synchronize revocation before new content. Do not copy materials with narrower access into the space. There is no automatic bridge from the restricted-resource subsystem.
+
+The local model option discloses the question and authorized excerpts to a separate local service. MCP discloses the response to its host. Both must be trusted recipients. Rechecking after inference cannot recall content already released. Disable external forwarding, account for retention by the model service, isolate credentials and treat source content as untrusted. Expired sources stop being returned but bytes remain until replacement or withdrawal. The deletion watermark, audit, database pages and backups need a separate retention policy.
 
 ## Findings and controls
 
@@ -64,3 +70,9 @@ make simulator
 ## Reporting and response
 
 Report sensitive concerns privately to the repository owner using an agreed secure channel. Keep real documents, credentials and identifying details out of public issues. For a suspected credential disclosure, disable the identity, preserve the relevant events, review outgoing shares and provision fresh credentials only after the scope is understood.
+
+## Developer test execution
+
+Only the explicit local `knowledge.py check` command executes a test. It accepts a trusted index digest and full revision and resolves a content-bound ID to one named test with a fixed Node or Go argument list. The selected file comes from the pinned commit. The optional edit overlay reads existing tracked production paths from a trusted, stationary checkout. Changes to tests, new files and other files are outside its scope. A successful result covers only the selected test.
+
+Tests can run arbitrary project code during discovery, compilation and setup. Use reviewed code and a dedicated low-privilege Linux account with trusted tools and module caches. Never run it as the service account or on untrusted pull requests. Bubblewrap isolates the network, clears the environment, omits history and private home files, and mounts a read-only source snapshot, system programs and the required Go build inputs. There is no fallback to direct execution. Timeouts and input limits do not bound total CPU, memory, process count or temporary storage. Use an isolated worker with resource limits for automation. The API and analyst never invoke this runner.

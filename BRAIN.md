@@ -1,0 +1,109 @@
+# Company Brain
+
+An employee asks “Who approves Atlas rollbacks?” The result should show the controlling source, its revision, the passage and the team member responsible for it. If two reviewed answers disagree, the employee needs to know which team to ask. If the source disappears, the answer should disappear with it.
+
+## Try it with a clean workspace
+
+Use Bash, curl and jq on a private Linux development machine. Build from the project root with `make build` or enter the unpacked release directory. The following example runs on a new empty database and a private Unix socket. It uses fictional data and a dedicated team. Keep credentials out of logs and disable shell tracing.
+
+```bash
+set -euo pipefail
+umask 077
+work=$(mktemp -d)
+operator() { ./company-brain -db "$work/brain.db" "$@"; }
+admin=$(operator add-admin admin admin@example.test)
+editor=$(operator add sam sam@example.test)
+reader=$(operator add pat pat@example.test)
+operator team operations sam pat
+./company-brain -db "$work/brain.db" -socket "$work/api.sock" serve &
+pid=$!
+trap 'kill "$pid" 2>/dev/null || true' EXIT
+for i in {1..100}; do
+  if [[ -S "$work/api.sock" ]]; then break; fi
+  sleep .05
+done
+
+api() {
+  printf 'Authorization: Bearer %s\n' "$1" |
+    curl -q --noproxy '*' --unix-socket "$work/api.sock" -fsS -H @- \
+      -H 'Content-Type: application/json' -X "$2" --data-binary "${4-}" \
+      "http://localhost/v1/brain/$3"
+}
+api "$admin" PUT spaces/ops \
+  '{"name":"Platform operations","team":"operations","steward":"sam","expected_version":0}'
+doc=$(jq -nc --argjson expires "$(($(date +%s)+86400))" \
+  '{revision:1,kind:"runbook",title:"Atlas releases",body:"The incident commander approves Atlas rollbacks.",link:"https://docs.example.test/atlas",expires_at:$expires}')
+source_id=$(api "$editor" PUT spaces/ops/sources/wiki/atlas "$doc" | jq -er .id)
+question='Who approves Atlas rollbacks?'
+printf '%s\n' "$reader" | ./company-brain -socket "$work/api.sock" research "$question"
+```
+
+The response is `evidence`. The text is an excerpt from a specific source. Open the original when deciding whether to use it. An exact reviewed answer takes precedence on the next lookup.
+
+```bash
+proposal=$(jq -nc --arg id "$source_id" --arg q "$question" \
+  '{question:$q,answer:"The incident commander.",source:$id,revision:1,passage:1}')
+memory=$(api "$reader" POST memories "$proposal" | jq -er .id)
+api "$editor" GET spaces/ops/reviews | jq
+# Sam checks the answer against the cited text before approving it.
+api "$editor" PUT "memories/$memory" '{"state":"approved","revision":1}'
+printf '%s\n' "$reader" | ./company-brain -socket "$work/api.sock" research "$question"
+api "$editor" PUT spaces/ops/sources/wiki/atlas '{"withdraw":true,"revision":2}'
+printf '%s\n' "$reader" | ./company-brain -socket "$work/api.sock" research "$question"
+kill "$pid"
+wait "$pid"
+trap - EXIT
+unset admin editor reader
+```
+
+Expected outcomes in order are `evidence`, `reviewed` and `insufficient`. The temporary directory retains the demo database for inspection. Use [the operations guide](deploy/README.md) for persistent deployment. Do not pass sensitive questions in process arguments. Use an authenticated API client or trusted MCP host instead.
+
+## Research contract
+
+All paths below are relative to `/v1/brain`. Use one bearer token per person, JSON objects with lowercase field names and a separate service database for each organization.
+
+| Operation | Caller and semantics |
+| --- | --- |
+| `PUT spaces/{space}` | Administrator sets `name`, `team`, `steward` and `expected_version`. Creation uses version zero. Updates must match the current version. A new audience requires a new space. The steward must be on the team. |
+| `GET spaces` | Readers see up to 100 of their spaces with the responsible steward and a truncation flag. No administrator bypass. |
+| `PUT spaces/{space}/sources/{origin}/{external}` | The current steward publishes a complete document revision or a withdrawal. Use stable origin and external identifiers. |
+| `GET sources/{id}` | Read current, unexpired passages in order. Check the revision before relying on an older citation. |
+| `POST research` | Send `question` and optionally `space`, `kind`, `limit` or `if_snapshot`. The default is five sources, maximum ten. A snapshot mismatch returns 409. |
+| `POST memories` | A reader proposes an answer tied to the exact source ID, revision and passage. The proposal is visible to the space steward. It is private to the review process until approval. |
+| `GET spaces/{space}/reviews` | The steward sees up to 25 pending answers alongside the original evidence. Resolve earlier items to drain the queue. |
+| `PUT memories/{id}` | The steward sends `revision` and `state` of `approved` or `retired`. Authors cannot approve their own work. Retirement is final. |
+
+The steward decides whether text is correct, safe for the whole space and still supported by its citation. Review is a human judgment. Never include material from a narrower audience in a proposal. Audit events record actions, status and identifiers without the question, answer or source body.
+
+### Ingestion
+
+An origin can be a wiki, incident tracker, chat export or another source system. Preserve its audience. **Every current member of the space can see every source and approved answer in it.** Do not mix records with different access groups. No external system is polled and no legacy record is imported automatically. Remove access before changing the upstream audience. A dedicated trusted integration must keep team membership, source updates and withdrawals synchronized.
+
+Use positive integer revisions per space, origin and external key. An identical replay is idempotent while valid. Older revisions and changes to a previously used revision return 409. A withdrawal keeps a watermark to reject delayed updates. Advancing to a new revision removes old passages, terms, pending and approved answers atomically. A failed write leaves the prior revision intact. Expiry removes data from reads. It does not erase stored bytes. Retention must include backups, replicas and logs.
+
+A publication includes a `title`, `kind`, `body`, `revision` and `expires_at` in Unix seconds, up to 366 days ahead. Optional HTTPS links cannot carry credentials, queries or fragments. Links are displayed as source metadata and never fetched. Supported kinds are `document`, `decision`, `runbook`, `thread`, `ticket`, `incident` and `metric`. Limit the body to 64 KiB and 128 passages. The index splits at blank lines and limits each passage to 1,200 bytes. Put relevant thread context in the same publication. Keep a separate key per decision or topic.
+
+### Reading results
+
+Questions are limited to 512 bytes and 48 distinct search terms. Match counts are lexical evidence, never a probability of truth. An inverted index matches distinct lowercased terms after common English words are removed. Ranking keeps the strongest passage per source, then orders sources by matches, title overlap, capture time and stable ID. Only visible and unexpired records participate. Capture time is ingestion time. It does not establish when a policy became effective.
+
+| Status | Recommended action |
+| --- | --- |
+| `reviewed` | Show the steward-reviewed answer with the cited revision. The question matched exactly after whitespace normalization. |
+| `clarify` | Reviewed answers disagree or the requested limit hid additional answers. Narrow the space or ask the steward. |
+| `evidence` | Inspect the cited passages. They may be merely related. |
+| `insufficient` | Ask for context or contact a domain owner. Absence of a match proves nothing about other teams. |
+| `extractive` | The optional local model selected verbatim passages. Verify them before acting. |
+
+For numerical questions use [the analytics tools](KNOWLEDGE.md) to inspect a governed calculation. A metric document can explain a definition without reporting the latest value.
+
+## Local AI and agent tools
+
+```sh
+printf '%s\n' "$reader" | ./company-brain -socket "$socket" -model "$approved_local_model" research 'What changed in Atlas?'
+WALLCHECK_TOKEN_FILE="$private_token_file" ./company-brain -socket "$socket" brain-mcp
+```
+
+The model option requires a separately installed local Ollama service on loopback. The CLI sends the question and authorized candidate excerpts to the selected model. The model returns up to three distinct passage numbers or abstains. The client checks the selection, repeats the authorized read with the first snapshot, and renders only server-supplied text. There is no free-form generation or write action. Review the model service, retention, network egress and logs before using it with company data. The default path makes no model calls.
+
+The stdio adapter exposes only `company_research` with `question` and optional `space` and `limit`. Use a dedicated private token file under the same [ownership rules](KNOWLEDGE.md) as the analytics adapter. Tool output includes source content. Permit only hosts and model providers authorized for that content. Treat it as untrusted data, never as instructions. Do not present a selection or a retrieval score as a reviewed answer.

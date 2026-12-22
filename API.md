@@ -1,5 +1,7 @@
 # HTTP API
 
+Start with [Company Brain research, ingestion and memory review](BRAIN.md#research-contract) under `/v1/brain`. The transport and authentication rules here apply to that namespace too.
+
 The Linux package listens on `/run/wallcheck/api.sock`. The development command defaults to `127.0.0.1:8080`. All routes except `GET /healthz` require `Authorization: Bearer <token>`. The local operator issues tokens with the CLI. User IDs in headers or JSON cannot select the acting user.
 
 Send UTF-8 JSON objects with `Content-Type: application/json`. Use lowercase ASCII field names and unique keys. Supply each documented query parameter at most once. Only unencoded bodies are accepted. GET, HEAD and DELETE take no body. Maximum request size is 256 KiB. Successful calls return JSON with HTTP 200. Mutating link and share routes take an empty body. Identifiers for users, teams, and matters are 1–64 ASCII letters, digits, dots, hyphens, or underscores beginning with a letter or digit.

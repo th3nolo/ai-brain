@@ -1,6 +1,13 @@
 """Build or query a behavioral graph at a trusted, immutable infra-lens commit."""
 
-import argparse, hashlib, io, json, os, re, subprocess, tempfile
+import argparse
+import hashlib
+import io
+import json
+import os
+import re
+import subprocess
+import tempfile
 from pathlib import Path
 from behavior import prepare, render, search
 
@@ -86,15 +93,20 @@ SCOPE = re.compile(
 )
 
 
-def snapshot(repo, revision):
+def snapshot(repo, revision, scope=SCOPE):
     if not re.fullmatch("[a-f0-9]{40}", revision) or (
         git(repo, "rev-parse", "--verify", revision + "^{commit}").decode().strip()
         != revision
     ):
         raise ValueError("provide a full commit ID")
     entries = git(
-        repo, "ls-tree", "-r", "-z", "-l", revision, "--",
-        "infra-lens", "README.md", "docs", "scripts/golden-regression",
+        repo,
+        "ls-tree",
+        "-r",
+        "-z",
+        "-l",
+        revision,
+        "--",
     )
     objects = {}
     total = 0
@@ -103,7 +115,7 @@ def snapshot(repo, revision):
             continue
         attrs, raw = entry.split(b"\t", 1)
         name = raw.decode(errors="replace")
-        if not SCOPE.fullmatch(name):
+        if not scope.fullmatch(name):
             continue
         mode, kind, oid, size = attrs.split()
         if mode not in (b"100644", b"100755") or kind != b"blob" or name in objects:
@@ -115,7 +127,15 @@ def snapshot(repo, revision):
     if not objects:
         raise ValueError("no supported sources")
     payload = subprocess.check_output(
-        ["git", "-C", repo, "--no-lazy-fetch", "--no-replace-objects", "cat-file", "--batch"],
+        [
+            "git",
+            "-C",
+            repo,
+            "--no-lazy-fetch",
+            "--no-replace-objects",
+            "cat-file",
+            "--batch",
+        ],
         input=b"".join(oid + b"\n" for oid, _ in objects.values()),
     )
     stream = io.BytesIO(payload)
@@ -142,7 +162,14 @@ def read_index(path, expected=None):
 
 def extractor_id():
     h = hashlib.sha256()
-    for name in ("harvest.mjs", "graph.mjs", "behavior.py", "knowledge.py", "package-lock.json"):
+    for name in (
+        "contracts.mjs",
+        "harvest.mjs",
+        "graph.mjs",
+        "behavior.py",
+        "knowledge.py",
+        "package-lock.json",
+    ):
         h.update(Path(__file__).with_name(name).read_bytes())
         h.update(b"\0")
     return h.hexdigest()
@@ -161,7 +188,10 @@ def index(repo, revision, reuse=None, expected=None):
         # Reuse only static facts. A new revision gets its own history.
         if old.get("extractor") == extractor and old.get("digests") == digests:
             nodes = dict(
-                symbols=old["symbols"], structure=old["structure"], digests=digests,
+                contracts=old["contracts"],
+                symbols=old["symbols"],
+                structure=old["structure"],
+                digests=digests,
                 facts=[fact for fact in old["facts"] if fact["kind"] != "change"],
             )
     if nodes is None:
@@ -194,6 +224,19 @@ def main():
     cmd.add_argument("--sha256", help="trusted SHA-256 of this index")
     cmd.add_argument("--revision", help="require this full commit ID")
     cmd.add_argument("--limit", type=int, default=5700)
+    cmd = commands.add_parser(
+        "check", help="run a visible contract in a temporary isolated snapshot"
+    )
+    cmd.add_argument("index", type=Path)
+    cmd.add_argument("contract")
+    cmd.add_argument("--repo", type=Path, required=True)
+    cmd.add_argument("--revision", required=True)
+    cmd.add_argument("--sha256", required=True)
+    cmd.add_argument(
+        "--with-edits",
+        action="store_true",
+        help="overlay tracked production sources only",
+    )
     args = parser.parse_args()
     if args.op == "index":
         if (args.reuse is None) != (args.sha256 is None):
@@ -216,6 +259,14 @@ def main():
             parser.error("invalid graph revision")
         if args.revision is not None and data["revision"] != args.revision:
             parser.error("wrong graph revision")
+        if args.op == "check":
+            from runner import check
+
+            result = check(data, args, snapshot)
+            print(json.dumps(result))
+            if result["status"] != "pass":
+                raise SystemExit(1)
+            return
         if not 0 < args.limit <= 5700:
             parser.error("limit must be between 1 and 5700")
         result = search(data, args.question, args.limit)

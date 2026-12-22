@@ -54,6 +54,8 @@ python3 tools/behavior/knowledge.py search dist/behavior.json 'admin resources 4
 
 In the combined archive use the binary from a trusted Wallcheck checkout directory and point Python to the packaged `engineering/knowledge.py`. The exporter reads committed Go files, including root tests only when explicitly enabled. It records a limited expression vocabulary, status checks and matching handler references in `wallcheck.behavior`. A placeholder denotes omitted values. No raw fixture or request contents enter this map. The default map, replay inputs and API stay unchanged. This is static evidence and can miss indirect control flow.
 
+An invariant describes what a specific fixture expects. A counterexample records a boundary case such as an HTTP refusal. Each linked rule refers to a named test, its path and its exact file digest. To run a selected test in a disposable Linux namespace, use the [contract replay instructions](tools/behavior/README.md#run-one-contract). Indexing and searching remain static.
+
 See `tools/behavior/README.md` in the source tree, or `engineering/BEHAVIOR.md` in the archive, for the optional infra-lens indexer. Its allowlisted code, test and document excerpts require the same permissions as the source repository.
 
 ## What the experiment measures
