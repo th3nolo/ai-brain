@@ -260,6 +260,7 @@ func (fn testTransport) RoundTrip(r *http.Request) (*http.Response, error) { ret
 func TestDelegationAndModelRepair(t *testing.T) {
 	f := setup(t)
 	f.review("inventory", "kind")
+	f.setDomain("holdings", true)
 	f.grant("inventory", "leo", false)
 	f.group(f.create("file", "A", false))
 	f.group(f.create("file", "B", false))
@@ -270,7 +271,7 @@ func TestDelegationAndModelRepair(t *testing.T) {
 		if r.URL.Path == "/api/chat" {
 			calls++
 			prompt, _ := io.ReadAll(r.Body)
-			for _, secret := range []string{agent.token, "@firm.example", "owner_email", "title-A", "content-B"} {
+			for _, secret := range []string{agent.token, "@firm.example", "owner_email", "title-A", "content-B", "worklog", "effort", "entries-total"} {
 				if strings.Contains(string(prompt), secret) {
 					t.Fatal("excess model context")
 				}
@@ -294,6 +295,12 @@ func TestDelegationAndModelRepair(t *testing.T) {
 	got, err := agent.answer("How many files are available?")
 	if err != nil || calls != 2 || len(got.Rows) != 1 || got.Rows[0].Value != 1 {
 		t.Fatal(got, calls, err)
+	}
+	if got.Provenance.Route != "proposal" || got.Provenance.Guidance == nil {
+		t.Fatal("missing proposal trace")
+	}
+	if got, err = agent.answer("How many documents can I open?"); err != nil || calls != 2 || got.Provenance.Route != "example" {
+		t.Fatal("exact example should bypass the model", err)
 	}
 	f.call("owen", "DELETE", "/analytics/grants/inventory/leo", "", 200)
 	if _, err = agent.answer("Count files"); err == nil || calls != 2 {

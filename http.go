@@ -87,6 +87,11 @@ func api(db *sql.DB) http.Handler {
 	handle("PUT /v1/analytics/grants/{dataset}/{person}", datasetGrant)
 	handle("DELETE /v1/analytics/grants/{dataset}/{person}", datasetGrant)
 	handle("PUT /v1/resources/{id}/events/{event}", ingestWork)
+	handle("GET /v1/analytics/domains", listDomains)
+	handle("GET /v1/analytics/outcomes", analystOutcomes)
+	handle("PUT /v1/analytics/domains/{domain}", reviewDomain)
+	handle("POST /v1/analytics/context", getContext)
+	handle("POST /v1/analytics/plan", previewPlan)
 	handle("POST /v1/analytics/query", queryAnalytics)
 	handle("PUT /v1/resources/{id}/work-check", reconcileWork)
 	handle("PUT /v1/analytics/feedback/{query}", queryFeedback)
@@ -203,7 +208,12 @@ func execute(db *sql.DB, r *http.Request, fn endpoint) (any, error) {
 		if strings.Contains(r.Pattern, " /v1/analytics/") || strings.Contains(r.Pattern, "/events/") {
 			action = "analytics.denied"
 		}
-		if e := audit(tx, req.user, action, r.Pattern, reason.status); e != nil {
+		var detail any = reason.status
+		switch r.Pattern {
+		case "POST /v1/analytics/query", "POST /v1/analytics/plan", "POST /v1/analytics/context", "GET /v1/analytics/reports/{report}":
+			detail = map[string]any{"status": reason.status, "category": denialCategory(reason)}
+		}
+		if e := audit(tx, req.user, action, r.Pattern, detail); e != nil {
 			return nil, e
 		}
 		if e := tx.Commit(); e != nil {

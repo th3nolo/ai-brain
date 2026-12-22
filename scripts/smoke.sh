@@ -88,6 +88,17 @@ jq -e '.matched' "$tmp/response" >/dev/null
 request "$reader" POST analytics/query 200 "$verified"
 jq -e '.rows == [{"group":"2026-06","value":30}] and .provenance.quality=="reconciled" and .provenance.metric.id=="logged_minutes"' "$tmp/response" >/dev/null
 echo '200  The verified monthly metric requires a matching owner check'
+question='{"question":"How much time is recorded?"}'
+request "$reader" POST analytics/query 409 "$question"
+request "$admin" GET analytics/domains 200
+# Synthetic release fixture only. In production a human reviews the proposed bundle.
+approval=$(jq -ce '.[]|select(.bundle.id=="effort")|{revision:.bundle.revision,expected_version:.bundle.review_version,approve:true}' "$tmp/response")
+request "$admin" PUT analytics/domains/effort 200 "$approval"
+request "$reader" POST analytics/plan 200 "$question"
+jq -e 'has("rows") == false and .provenance.guidance.example=="effort-total"' "$tmp/response" >/dev/null
+request "$reader" POST analytics/query 200 "$question"
+jq -e '.rows==[{"value":30}] and .provenance.route=="example"' "$tmp/response" >/dev/null
+echo '200  Reviewed example and preview agree on the selected metric'
 printf '%s\n' "$reader" | ./wallcheck "${endpoint[@]}" -verified ask 'Total minutes by matter from 2026-06-01 to 2026-06-30?' >"$tmp/response"
 jq -e '.rows == [{"group":"A","value":30}]' "$tmp/response" >/dev/null
 request "$owner" POST analytics/reports 200 "$(jq -c '{team:"deal",sql:.sql}' "$tmp/response")"
@@ -106,6 +117,8 @@ jq -e '.=={"error":"not found"}' "$tmp/response" >/dev/null
 request "$owner" GET "resources/$chat" 200
 echo '404  Denial survived restart, owner still has access'
 request "$reader" POST analytics/query 409 "$verified"
+request "$reader" POST analytics/query 200 "$question"
+jq -e '.rows==[{"value":0}]' "$tmp/response" >/dev/null
 request "$reader" GET "analytics/reports/$report" 200
 jq -e '.rows == []' "$tmp/response" >/dev/null
 request "$owner" GET "analytics/reports/$report" 200

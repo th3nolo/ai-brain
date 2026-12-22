@@ -7,7 +7,7 @@ root=${DESTDIR:-}
 install -Dm0755 wallcheck "$root/usr/local/bin/wallcheck"
 install -Dm0644 deploy/wallcheck.service "$root/etc/systemd/system/wallcheck.service"
 install -Dm0644 deploy/wallcheck.conf "$root/etc/sysusers.d/wallcheck.conf"
-for doc in README.md SECURITY.md API.md ANALYTICS.md BUILDINFO LICENSE.go LICENSE.sqlite3 deploy/README.md guidance/knowledge.md guidance/runbook.md; do
+for doc in README.md SECURITY.md API.md ANALYTICS.md BUILDINFO LICENSE.go LICENSE.sqlite3 deploy/README.md guidance/knowledge.md guidance/runbook.md guidance/domains.json CONTEXT.md; do
   install -Dm0644 "$doc" "$root/usr/local/share/doc/wallcheck/$doc"
 done
 printf '%s\n' 'Wallcheck installed. Follow deploy/README.md to provision the account and start the unit.'

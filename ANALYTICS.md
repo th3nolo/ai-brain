@@ -2,7 +2,7 @@
 
 A team can share a report without sharing the underlying documents. Wallcheck stores the query definition and reruns it as each viewer. The same report can correctly show different totals to two colleagues.
 
-This is a single-host adaptation of [Cloudflare’s Town Lake and Skipper architecture](https://blog.cloudflare.com/our-unified-data-platform/). It uses two curated SQL datasets and the existing [resource authorization views](schema.sql). The [version 2 migration](analytics.sql) adds review records, expiring grants, work events, and report definitions. It leaves all analytics access closed at first. [Schema v3](security.sql) enforces credential lifetimes and removes incoming grants on disable. [Schema v4](dimensions.sql) adds facts, calendar dimensions, checks, feedback and report versioning. Both APIs and the question client ship in the [same package](README.md#one-linux-package).
+This is a single-host adaptation of [Cloudflare’s Town Lake and Skipper architecture](https://blog.cloudflare.com/our-unified-data-platform/). It uses two curated SQL datasets and the existing [resource authorization views](schema.sql). The [version 2 migration](analytics.sql) adds review records, expiring grants, work events, and report definitions. It leaves all analytics access closed at first. [Schema v3](security.sql) enforces credential lifetimes and removes incoming grants on disable. [Schema v4](dimensions.sql) adds facts, calendar dimensions, checks, feedback and report versioning. [Schema v5](context.sql) adds steward approval of example queries. Both APIs and the question client ship in the [same package](README.md#one-linux-package).
 
 ## Run it
 
@@ -120,6 +120,8 @@ The query response includes normalized `sql`, review `version`, execution time `
 
 The admin audit stream records successful reviews, grant changes, ingestion, report changes and queries. Query events identify the actor, normalized plan, version, origin and raw-email flag. Authenticated analytics handler rejections record the route template and status. Query results, rejected SQL and question text are excluded. A failed audit write prevents delivery of a result.
 
+See [analyst guidance](CONTEXT.md#api-additions) for preview, scoped planning, review and outcome monitoring. Every aggregation has a 50,000-row input limit after permissions and filters. Narrow larger queries by period or resource kind.
+
 ## Query language
 
 The [parser and compiler](analytics.go) accept a bounded subset of SELECT. SQLite receives server-defined expressions with bound values. The client cannot submit a database statement for direct execution.
@@ -136,13 +138,13 @@ Choose `COUNT(*)` or `SUM(minutes)`. Group by at most one dimension. Repeat that
 
 Without a model, `ask` sends a question to a deterministic parser. Start with “how many”, “count”, or “total”, then use “files”, “projects”, “chats”, “resources”, “events”, or “minutes”. Optionally append “by matter”, “by kind”, “by day”, “by month”, “by quarter”, “by year”, or “by owner email”. Worklog questions also accept “from YYYY-MM-DD to YYYY-MM-DD”. Unknown phrasing returns 422.
 
-The CLI uses the deterministic grammar first, even with a model selected. It requests clarification for recognized ambiguous terms such as billable time or active users. The optional planner receives the embedded [analysis runbook](guidance/runbook.md), [metric routing guidance](guidance/knowledge.md) and filtered catalog. For broader wording, [the CLI](ask.go) can use an installed local model supporting [Ollama structured outputs](https://docs.ollama.com/capabilities/structured-outputs). Set `MODEL` to its local name. No model is installed or contacted by default.
+The CLI uses the deterministic grammar first, even with a model selected. It requests clarification for recognized ambiguous terms such as billable time or active users. The optional planner receives the embedded [analysis runbook](guidance/runbook.md) and a [single approved domain](CONTEXT.md) with its filtered schema and examples. The [metric reference](guidance/knowledge.md) remains available to operators. First approve the applicable domain using the [review walkthrough](CONTEXT.md#try-it-with-the-bundled-binary). For broader wording, [the CLI](ask.go) can use an installed local model supporting [Ollama structured outputs](https://docs.ollama.com/capabilities/structured-outputs). Set `MODEL` to its local name. No model is installed or contacted by default.
 
 ```sh
-printf '%s\n' "$reader" | ./wallcheck -model "$MODEL" ask 'Which five matters took the most time?'
+printf '%s\n' "$reader" | ./wallcheck -model "$MODEL" ask 'Rank the top three matters by recorded minutes'
 ```
 
-The CLI fetches the caller’s authorized catalog, sends only the question, instructions and available schema to `127.0.0.1:11434/api/chat`, and accepts a proposed SQL string. One formatting repair is allowed. Wallcheck revalidates the plan, identity, grant and current walls at execution. The model receives neither the bearer token nor result rows. Check the returned SQL for intent. Model output can be valid and still answer the wrong question.
+For a new phrasing, the CLI fetches a reviewed domain bundle and sends only the question, instructions, examples and approved schema to `127.0.0.1:11434/api/chat`, and accepts a proposed SQL string. One formatting repair is allowed. Wallcheck revalidates the plan, identity, grant and current walls at execution. The model receives neither the bearer token nor result rows. Check the returned SQL for intent. Model output can be valid and still answer the wrong question.
 
 Use a trusted, local-only model runtime and keep sensitive information out of command arguments and prompts. The CLI process makes the model call outside the database transaction. The HTTP server makes no outbound model calls.
 

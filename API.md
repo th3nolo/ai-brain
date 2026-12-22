@@ -8,6 +8,8 @@ Send UTF-8 JSON objects with `Content-Type: application/json`. Use lowercase ASC
 
 See [analytics and questions](ANALYTICS.md#http-api) for catalog reviews, expiring grants, work event ingestion, aggregate queries, and viewer-specific team reports. The same authentication and ethical walls apply. The [metric and reconciliation API](ANALYTICS.md#canonical-metrics) covers named metrics, input checks, report quality requirements and correction feedback.
 
+The [analyst context API](CONTEXT.md#api-additions) adds domain reviews, question routing, query previews and operational outcomes. Input limits also apply to existing reports.
+
 ## Policy management
 
 | Method and path | Caller | Body or result |
@@ -61,7 +63,7 @@ When integrating a model, declare all inputs used by the derived work. Retrieve 
 
 ## Audit coverage
 
-Successful writes, queries, resource opens, context retrieval, catalog, wall and list reads are audited in their authorization transaction. Access events include the actor, route template and primary object ID where applicable. Query events use the normalized plan. Handler denials after authentication record the route template and status, excluding request values. A failed audit insert prevents a protected result from being returned.
+Successful writes, queries, resource opens, context retrieval, catalog, wall and list reads are audited in their authorization transaction. Access events include the actor, route template and primary object ID where applicable. Query events use the normalized plan. Handler denials after authentication record the route template and status. Analytical requests can also include a fixed outcome category. Rejected request values are omitted. A failed audit insert prevents a protected result from being returned.
 
 Repeated identical work events do not create a second ingestion event. Audit exports, health checks, routing and transport errors, input errors before authentication and invalid credentials are outside this stream. Monitor those at the gateway. Keep audit exports protected.
 
