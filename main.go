@@ -16,12 +16,15 @@ import (
 	"time"
 
 	"github.com/mattn/go-sqlite3"
+	"github.com/th3nolo/ethical-walls-poc/internal/engineering"
 )
 
 var version = "dev"
 
 const usage = `wallcheck [-db path] [-listen 127.0.0.1:8080 | -socket path] [-ttl 24h] command
   version                     print the release and embedded SQLite versions
+  map [COMMIT]                export the committed service graph for infra-lens
+  replay                      compare file selection across historical merges
   serve                       start one API for walls and analytics
   ask QUESTION                query the API with a token on stdin, optional -verified and -model NAME
   add ID EMAIL                create a user and print a new token
@@ -44,7 +47,7 @@ func run() error {
 	socket := flag.String("socket", "", "absolute path to a Unix socket")
 	ttl := flag.Duration("ttl", defaultTTL, "token lifetime, 1m to 720h")
 	strict := flag.Bool("verified", false, "require live inventory or recently reconciled worklog")
-	model := flag.String("model", "", "local Ollama planner for ask")
+	model := flag.String("model", "", "local Ollama planner for ask or replay")
 	flag.Usage = func() { fmt.Fprintln(os.Stderr, usage) }
 	flag.Parse()
 	if flag.NArg() == 0 {
@@ -53,6 +56,18 @@ func run() error {
 	command := flag.Arg(0)
 	if *strict && command != "ask" {
 		return errors.New("-verified is only supported with ask")
+	}
+	if command == "replay" {
+		if flag.NArg() != 1 || *addr != "" || *socket != "" {
+			return errors.New(usage)
+		}
+		return engineering.Replay(os.Stdout, *model)
+	}
+	if command == "map" {
+		if flag.NArg() > 2 || *model != "" || *addr != "" || *socket != "" {
+			return errors.New(usage)
+		}
+		return engineering.Map(os.Stdout, flag.Arg(1))
 	}
 	if command == "version" && flag.NArg() == 1 {
 		sqlite, _, _ := sqlite3.Version()
@@ -89,7 +104,7 @@ func run() error {
 		return errors.New(usage)
 	}
 	if *model != "" {
-		return errors.New("-model is only supported with ask")
+		return errors.New("-model is only supported with ask or replay")
 	}
 	db, err := openDB(*file)
 	if err != nil {

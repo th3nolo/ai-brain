@@ -1,0 +1,18 @@
+[
+  {
+    "merge": "0b01206a4f963ff3f753fdb0a9591b0be42da290",
+    "request": "Let staff ask questions about resources and work entries and share reports. Each reader must only see results allowed by their current matter restrictions."
+  },
+  {
+    "merge": "222ed630c711f1add59a77e375fcd04ee06d20c7",
+    "request": "Expire account tokens and remove incoming shares, team membership and grants when an account is disabled. Record successful reads and permission denials in the audit log."
+  },
+  {
+    "merge": "bebdf6a5048a36fbc6bfb756092404cc98012702",
+    "request": "Give people consistent totals for resources, work entries and minutes grouped by date. Let an owner reconcile a closed period and flag incomplete results for each reader."
+  },
+  {
+    "merge": "9ba569c1eda4c05c656ed2cf47672fbbd270b99c",
+    "request": "Let a steward review and approve example questions. Let analysts preview a query without seeing results, and track which questions were answered or needed clarification."
+  }
+]
