@@ -1,6 +1,6 @@
 # AI Brain security review
 
-## Decision for 0.13.0
+## Decision for 0.14.0
 
 Use the package for staging on a dedicated Linux host. Production approval depends on the environment and the data owner. This repository review covers the Go API, SQLite policies, migrations, CLI, optional planner boundary, build inputs and service unit. It uses local fixtures and dependency checks. It does not certify a deployment, provide an independent penetration test or establish regulatory compliance.
 
@@ -15,6 +15,12 @@ Follow a [support question](GUIDE.md) through publication, retrieval and correct
 A space has a fixed team. Only current team members can read its content. Administrative privileges do not confer membership. A steward publishes complete source revisions and reviews answers. The server cannot verify upstream permissions or the truth of a human assertion. Treat each space as a single trust boundary, give it a dedicated team and synchronize revocation before new content. Do not copy materials with narrower access into the space. There is no automatic bridge from the restricted-resource subsystem.
 
 The local model option discloses the question and authorized excerpts to a separate local service. MCP discloses the response to its host. Both must be trusted recipients. Rechecking after inference cannot recall content already released. Disable external forwarding, account for retention by the model service, isolate credentials and treat source content as untrusted. Expired sources stop being returned but bytes remain until replacement or withdrawal. The deletion watermark, audit, database pages and backups need a separate retention policy.
+
+## Optional imports and models
+
+[Connector setup](MULTILINGUAL.md#connect-a-source) requires a steward token on standard input and an explicit manifest. Treat that manifest, socket and directory ancestors as trusted operator configuration. Run folder jobs under a dedicated identity with read access to approved exports only. Disable network egress for those jobs and the embedding process. The optional public GitHub reader discloses the requested repository, path, revision and client network address to GitHub. It uses no GitHub credentials. Keep public and private jobs separate.
+
+The embedding worker receives questions and source text over a private Unix socket. It verifies pinned file hashes and uses a local CPU runtime. Treat its Python environment as trusted code, pin and audit your deployment dependencies, and protect vectors and source fingerprints like the original documents. A failed sync leaves the last revision available until withdrawal or expiry. Monitor jobs and withdraw immediately on permission loss. The sample service starts without the worker or any sync jobs.
 
 ## Findings and controls
 

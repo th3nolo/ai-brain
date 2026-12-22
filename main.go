@@ -22,13 +22,14 @@ import (
 var version = "dev"
 
 const usage = `ai-brain [-db path] [-listen 127.0.0.1:8080 | -socket path] [-ttl 24h] command
-  research QUESTION           search company knowledge with a token on stdin, optional -model NAME selects cited passages
+  research QUESTION           search with a token on stdin, optional -retrieval lexical|semantic|hybrid and -model NAME
   -socket PATH brain-mcp      expose read-only company research on stdio using WALLCHECK_TOKEN_FILE
   version                     print the release and embedded SQLite versions
   [-behavior] map [COMMIT]    export the service graph with optional behavioral evidence
   replay                      compare file selection across historical merges
   -socket PATH mcp            serve evidence and preview tools on stdio using WALLCHECK_TOKEN_FILE
-  serve                       start the AI Brain API
+  serve                       start the AI Brain API, optionally with -semantic-socket PATH
+  reindex                     backfill live passage vectors with -semantic-socket PATH
   ask QUESTION                query the API with a token on stdin, optional -verified and one of -model NAME, -embed NAME or -match ID
   add ID EMAIL                create a user and print a new token
   add-admin ID EMAIL          create a policy administrator and print a new token
@@ -49,6 +50,8 @@ func run() error {
 	addr := flag.String("listen", "", "loopback address (default 127.0.0.1:8080)")
 	socket := flag.String("socket", "", "absolute path to a Unix socket")
 	ttl := flag.Duration("ttl", defaultTTL, "token lifetime, 1m to 720h")
+	semanticSocket := flag.String("semantic-socket", "", "absolute path to a trusted local embedding socket for serve or reindex")
+	mode := flag.String("retrieval", "", "research mode (lexical, semantic, hybrid)")
 	behavior := flag.Bool("behavior", false, "include test and guard evidence in map")
 	strict := flag.Bool("verified", false, "require live inventory or recently reconciled worklog")
 	model := flag.String("model", "", "local Ollama model for research, ask or replay")
@@ -60,6 +63,19 @@ func run() error {
 		return errors.New(usage)
 	}
 	command := flag.Arg(0)
+	if *mode != "" && (command != "research" || (*mode != "lexical" && *mode != "semantic" && *mode != "hybrid")) {
+		return errors.New("use -retrieval lexical, semantic or hybrid with research")
+	}
+	var encode embedFunc
+	if *semanticSocket != "" {
+		if !filepath.IsAbs(*semanticSocket) || (command != "serve" && command != "reindex") {
+			return errors.New("use an absolute -semantic-socket with serve or reindex")
+		}
+		encode = socketEncoder(*semanticSocket)
+	}
+	if command == "reindex" && (encode == nil || flag.NArg() != 1) {
+		return errors.New("reindex requires -semantic-socket PATH")
+	}
 	if *behavior && command != "map" {
 		return errors.New("-behavior is only supported with map")
 	}
@@ -111,7 +127,7 @@ func run() error {
 			if flag.NArg() != 2 {
 				return errors.New(usage)
 			}
-			return ask(endpoint.String(), *socket, *model, *encoder, *match, flag.Arg(1), *strict, command == "research")
+			return ask(endpoint.String(), *socket, *model, *encoder, *match, *mode, flag.Arg(1), *strict, command == "research")
 		}
 		if flag.NArg() != 1 {
 			return errors.New(usage)
@@ -121,7 +137,7 @@ func run() error {
 		return errors.New(usage)
 	}
 	switch command {
-	case "serve", "add", "add-admin", "rotate", "enable", "disable", "team":
+	case "serve", "reindex", "add", "add-admin", "rotate", "enable", "disable", "team":
 	default:
 		return errors.New(usage)
 	}
@@ -133,6 +149,9 @@ func run() error {
 		return err
 	}
 	defer db.Close()
+	if command == "reindex" {
+		return backfill(db, encode)
+	}
 	if flag.Arg(0) != "serve" {
 		token, err := manage(db, flag.Args(), *ttl)
 		if err == nil && token != "" {
@@ -144,7 +163,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	server := &http.Server{Handler: api(db), ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 10 * time.Second,
+	server := &http.Server{Handler: apiWithEncoder(db, encode), ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 10 * time.Second,
 		WriteTimeout: 15 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 << 10}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

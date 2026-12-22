@@ -71,8 +71,9 @@ All paths below are relative to `/v1/brain`. Use one bearer token per person, JS
 | `PUT spaces/{space}` | Administrator sets `name`, `team`, `steward` and `expected_version`. Creation uses version zero. Updates must match the current version. A new audience requires a new space. The steward must be on the team. |
 | `GET spaces` | Readers see up to 100 of their spaces with the responsible steward and a truncation flag. No administrator bypass. |
 | `PUT spaces/{space}/sources/{origin}/{external}` | The current steward publishes a complete document revision or a withdrawal. Use stable origin and external identifiers. |
+| `GET spaces/{space}/imports/{origin}` | The steward reads `team` and `items` keyed by external ID in a `sync-` origin. Entries contain `revision`, `withdrawn`, `expires_at` and a content fingerprint when available. No excerpts. Over 100 IDs returns 422. [Source adapters](MULTILINGUAL.md#connect-a-source) use this to resume. |
 | `GET sources/{id}` | Read current, unexpired passages in order. Check the revision before relying on an older citation. |
-| `POST research` | Send `question` and optionally `space`, `kind`, `limit` or `if_snapshot`. The default is five sources, maximum ten. A snapshot mismatch returns 409. |
+| `POST research` | Send `question` and optionally `mode`, `space`, `kind`, `limit` or `if_snapshot`. The default is five sources, maximum ten. A snapshot mismatch returns 409. |
 | `POST memories` | A reader other than the steward proposes an answer of up to 2,048 bytes tied to the exact source ID, revision and passage. The proposal is visible to the space steward. It is private to the review process until approval. |
 | `GET spaces/{space}/reviews` | The steward sees up to 25 pending answers alongside the original evidence. Resolve earlier items to drain the queue. |
 | `PUT memories/{id}` | The steward sends `revision` and `state` of `approved` or `retired`. Authors cannot approve their own work. Retirement is final. |
@@ -99,7 +100,9 @@ A publication includes a `title`, `kind`, `body`, `revision` and `expires_at` in
 
 The reviewed question key preserves capitalization, punctuation, dates and negation. Only whitespace is normalized. For recurring paraphrases or different languages, [review the additional wording](GUIDE.md#ask-in-another-language). Multiple approvals can cite the same passage.
 
-Questions are limited to 512 bytes and 48 distinct search terms. Match counts are lexical evidence, never a probability of truth. An inverted index matches distinct lowercased terms after common English words are removed. Ranking keeps the strongest passage per source, then orders sources by matches, title overlap, capture time and stable ID. Only visible and unexpired records participate. Capture time is ingestion time. It does not establish when a policy became effective.
+Questions are limited to 512 bytes and 48 distinct search terms. Match counts are lexical evidence, never a probability of truth. In `lexical` mode an inverted index matches distinct lowercased terms after common English words are removed. Ranking keeps the strongest passage per source, then orders sources by matches, title overlap, capture time and stable ID. Only visible and unexpired records participate. Capture time is ingestion time. It does not establish when a policy became effective.
+
+The optional [multilingual worker](MULTILINGUAL.md#retrieval-behavior) enables `semantic` and `hybrid` modes. A `retrieval` field identifies the method used, including `review` when a reviewed answer or conflict takes precedence. Similarity measures text relatedness. Approval always requires human review.
 
 | Status | Recommended action |
 | --- | --- |

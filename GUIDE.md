@@ -26,13 +26,15 @@ AI Brain detects differences between approved answers to the same question. It c
 
 ## Ask in another language
 
+When the [local multilingual model](MULTILINGUAL.md) is enabled, ask in your own language. The cited passage keeps its original wording. On a keyword-only installation, shared words and names matter more.
+
 A Spanish-speaking teammate asks “¿Qué plazo tengo para pedir un reembolso de Nimbus?” The product name can help find the English refund policy. If the question is about invoice reconciliation, English text may share no useful words with a Spanish question. Even when a name matches, the wrong document can rank first. For example, two teams use the name Atlas for different decisions.
 
 Review recurring questions in the wording people use. A teammate can propose the Spanish question with an answer supported by the original passage. A steward who understands both languages should check the meaning, audience and effective date. AI Brain preserves the approved text. It has no built-in translation step. A source revision invalidates every answer linked to that revision.
 
 ### Check what a pilot measures
 
-The [question exercise](https://github.com/th3nolo/ai-brain/blob/main/test/question_check.py) runs the actual service on a private socket using six fictional English documents. It starts with one approved question per team. It asks those six questions, six English paraphrases and six Spanish variants across all spaces. Look at three outcomes separately.
+The [question exercise](https://github.com/th3nolo/ai-brain/blob/main/test/question_check.py) runs the actual service on a private socket using six fictional English documents. The keyword baseline starts with one approved question per team. The model comparison also tests all questions before any approvals. It asks those six questions, six English paraphrases and six Spanish variants across all spaces. Look at three outcomes separately.
 
 - **Intended passage first.** Can the reader find the right passage without sorting through unrelated results?
 - **Intended passage anywhere.** Is the right passage among the results, even if another source ranks higher?
@@ -57,7 +59,7 @@ Ten local runs of version 0.13.0 with the same six documents produced the follow
 
 For the Spanish question about durable queues, a passage about Atlas rollbacks ranked above the migration decision. Both documents mention Atlas. The reader still needed to check which passage supported the decision.
 
-After explicit approval, all 18 questions returned the corresponding reviewed English answer. A reader outside the spaces saw no passages. With all sources withdrawn, no answers or passages remained available. Measure your own questions separately. This exercise uses keyword search and synthetic review actions without a language model.
+After explicit approval, all 18 questions returned the corresponding reviewed English answer. A reader outside the spaces saw no passages. With all sources withdrawn, no answers or passages remained available. Measure your own questions separately. These baseline counts use keyword search and synthetic reviews. In the [local model comparison](MULTILINGUAL.md#what-changed), Spanish retrieval rose to 5 of 6 first and 6 of 6 in the top five. The same Atlas mix-up survived both multilingual search and a second model selecting passages.
 
 ## Turn a correction into team knowledge
 

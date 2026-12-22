@@ -8,6 +8,7 @@ import (
 
 type brainQuery struct {
 	Question   string `json:"question"`
+	Mode       string `json:"mode,omitempty"`
 	Space      string `json:"space,omitempty"`
 	Kind       string `json:"kind,omitempty"`
 	Limit      int    `json:"limit,omitempty"`
@@ -15,30 +16,32 @@ type brainQuery struct {
 }
 
 type citation struct {
-	Source     string `json:"source"`
-	Space      string `json:"space"`
-	Steward    string `json:"steward"`
-	Origin     string `json:"origin"`
-	External   string `json:"external"`
-	Kind       string `json:"kind"`
-	Revision   int64  `json:"revision"`
-	Title      string `json:"title"`
-	Link       string `json:"link,omitempty"`
-	Captured   int64  `json:"captured_at"`
-	Expires    int64  `json:"expires_at"`
-	Ordinal    int    `json:"passage"`
-	Text       string `json:"excerpt"`
-	Matches    int    `json:"matched_terms,omitempty"`
-	TitleHits  int    `json:"title_matches,omitempty"`
-	Memory     string `json:"memory,omitempty"`
-	Reviewed   string `json:"reviewed_answer,omitempty"`
-	Reviewer   string `json:"reviewer,omitempty"`
-	ReviewedAt int64  `json:"reviewed_at,omitempty"`
+	Source     string   `json:"source"`
+	Space      string   `json:"space"`
+	Steward    string   `json:"steward"`
+	Origin     string   `json:"origin"`
+	External   string   `json:"external"`
+	Kind       string   `json:"kind"`
+	Revision   int64    `json:"revision"`
+	Title      string   `json:"title"`
+	Link       string   `json:"link,omitempty"`
+	Captured   int64    `json:"captured_at"`
+	Expires    int64    `json:"expires_at"`
+	Ordinal    int      `json:"passage"`
+	Text       string   `json:"excerpt"`
+	Similarity *float64 `json:"similarity,omitempty"`
+	Matches    int      `json:"matched_terms,omitempty"`
+	TitleHits  int      `json:"title_matches,omitempty"`
+	Memory     string   `json:"memory,omitempty"`
+	Reviewed   string   `json:"reviewed_answer,omitempty"`
+	Reviewer   string   `json:"reviewer,omitempty"`
+	ReviewedAt int64    `json:"reviewed_at,omitempty"`
 }
 
 type brief struct {
 	Status    string     `json:"status"`
 	Answer    string     `json:"answer,omitempty"`
+	Retrieval string     `json:"retrieval,omitempty"`
 	Evidence  []citation `json:"evidence"`
 	Truncated bool       `json:"truncated"`
 	TermCount int        `json:"query_terms"`
@@ -173,6 +176,18 @@ func research(r *request) (any, error) {
 	default:
 		return nil, invalid
 	}
+	if in.Mode == "" {
+		in.Mode = "lexical"
+		if r.semantic {
+			in.Mode = "hybrid"
+		}
+	}
+	if in.Mode != "lexical" && in.Mode != "semantic" && in.Mode != "hybrid" {
+		return nil, invalid
+	}
+	if in.Mode != "lexical" && !r.semantic {
+		return nil, failure{503, "semantic search unavailable"}
+	}
 	if in.Limit == 0 {
 		in.Limit = 5
 	}
@@ -184,7 +199,23 @@ func research(r *request) (any, error) {
 	if err := in.collect(r, terms, true, &out); err != nil {
 		return nil, err
 	}
-	if len(out.Evidence) == 0 && len(terms) > 0 {
+	if len(out.Evidence) > 0 {
+		out.Retrieval = "review"
+	} else if in.Mode != "lexical" {
+		out.Retrieval = in.Mode
+		if r.vectors == nil {
+			live, err := in.hasPassages(r)
+			if err != nil {
+				return nil, err
+			}
+			if live {
+				return inference{in.Question}, audit(r.tx, r.user, "brain.encode_query", "", in.Mode)
+			}
+		} else if err := in.ranked(r, terms, &out); err != nil {
+			return nil, err
+		}
+	} else if len(terms) > 0 {
+		out.Retrieval = "lexical"
 		if err := in.collect(r, terms, false, &out); err != nil {
 			return nil, err
 		}

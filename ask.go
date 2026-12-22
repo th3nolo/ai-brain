@@ -25,7 +25,7 @@ type analyst struct {
 	brain              bool
 }
 
-func ask(addr, socket, model, encoder, match, question string, verified, brain bool) error {
+func ask(addr, socket, model, encoder, match, mode, question string, verified, brain bool) error {
 	token, err := bufio.NewReader(io.LimitReader(os.Stdin, 128)).ReadString('\n')
 	if err != nil && err != io.EOF {
 		return err
@@ -44,7 +44,7 @@ func ask(addr, socket, model, encoder, match, question string, verified, brain b
 	switch {
 	case brain:
 		agent.base = "http://" + addr + "/v1/brain"
-		result, err = agent.investigate(brainQuery{Question: question})
+		result, err = agent.investigate(brainQuery{Question: question, Mode: mode})
 	case encoder != "":
 		result, err = agent.suggest(question, encoder)
 	case match != "":

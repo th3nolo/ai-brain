@@ -22,6 +22,8 @@ A support specialist finds a policy that says **14 calendar days**. A discussion
 | I want to… | Start here |
 | --- | --- |
 | Check an answer or correct a policy | [Reader and steward guide](GUIDE.md#turn-a-correction-into-team-knowledge) |
+| Connect a folder or public GitHub files | [Source adapters and local setup](MULTILINGUAL.md#connect-a-source) |
+| Search in another language | [Run the local model](MULTILINGUAL.md#enable-local-search) and [compare 18 questions](MULTILINGUAL.md#what-changed) |
 | Publish sources or build a client | [First question on a private instance](BRAIN.md#try-it-with-a-clean-workspace) and [HTTP workflow](API.md#company-research) |
 | Roll out a team space | [Provisioning](deploy/README.md#provisioning) and [security checklist](SECURITY.md#before-accepting-real-records) |
 | Decide if a pilot helps employees | [Pilot evaluation](GUIDE.md#run-a-useful-pilot) and [design priorities](RESEARCH.md) |
@@ -43,13 +45,13 @@ The [research API](API.md#company-research) serves employees and the read-only `
 
 Can an employee resolve the question from a current source they can open? Does the system flag uncertainty and stop showing a withdrawn answer? `make evals` checks [fictional company questions](test/company.json) and writes separate results for retrieval, abstention, permissions and review workflows to `dist/company-scorecard.json`. Before a rollout, test how people phrase questions in each working language.
 
-**Will a different wording get the same answer?** AI Brain reuses a reviewed answer when the question matches after normalizing whitespace. A paraphrase can still find the passage through keyword search. Review other phrasings explicitly if the team needs the approved answer for them. [See the English and Spanish example](GUIDE.md#ask-in-another-language).
+**Will a different wording get the same answer?** AI Brain reuses a reviewed answer when the question matches after normalizing whitespace. The optional multilingual model can find a passage across different wordings and languages. In a [local test](MULTILINGUAL.md#what-changed) it ranked the intended passage first for 17 of 18 fictional questions, up from 13 with keywords. A small local language model still selected the wrong document for one Spanish question. Review other phrasings explicitly if the team needs the approved answer for them. [See the English and Spanish example](GUIDE.md#ask-in-another-language).
 
 ## One Linux package
 
 The package build also requires Bash, binutils, curl, jq, GNU tar and gzip. `make package` tests the service, stages an installation and creates the archive under `dist/`. Verify it with `(cd dist && sha256sum -c *.tar.gz.sha256)`. The archive includes `company-scorecard.json` and the team guide. [Installation and upgrades](deploy/README.md) · [Security review](SECURITY.md) · [HTTP reference](API.md)
 
-AI Brain 0.13.0 targets a single organization on one host with Go and SQLite. Operators publish source updates and synchronize team access. Managed connectors, SSO and distributed storage are future work. Back up before migrating to schema v12. The existing `wallcheck` command, service name and data paths remain compatible. Publishing older records into a team space requires an explicit decision about who may read them.
+AI Brain 0.14.0 targets a single organization on one host with Go and SQLite. Operators publish source updates and synchronize team access. Folder and public GitHub imports require explicit configuration. No account or data source ships connected. Upstream permission synchronization, SSO and distributed storage remain future work. Back up before migrating to schema v13. The existing `wallcheck` command, service name and data paths remain compatible. Publishing older records into a team space requires an explicit decision about who may read them.
 
 ## Further reading
 

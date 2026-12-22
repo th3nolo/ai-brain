@@ -1,0 +1,1751 @@
+{
+  "model": "minilm-multi-e8f8c211-mean128-v1",
+  "selector_model": "qwen2.5:1.5b",
+  "selection": {
+    "lexical": {
+      "rows": [
+        {
+          "question": "How long is the Nimbus refund window?",
+          "status": "extractive",
+          "selected": [
+            "Support"
+          ],
+          "intended_first": true
+        },
+        {
+          "question": "How many days do I have to get a refund for Nimbus?",
+          "status": "extractive",
+          "selected": [
+            "Support"
+          ],
+          "intended_first": true
+        },
+        {
+          "question": "¿Qué plazo tengo para pedir un reembolso de Nimbus?",
+          "status": "extractive",
+          "selected": [
+            "Support"
+          ],
+          "intended_first": true
+        },
+        {
+          "question": "When is invoice reconciliation due?",
+          "status": "extractive",
+          "selected": [
+            "Finance"
+          ],
+          "intended_first": true
+        },
+        {
+          "question": "What's the deadline for reconciling invoices?",
+          "status": "insufficient",
+          "selected": [],
+          "intended_first": false
+        },
+        {
+          "question": "¿Cuándo vence la conciliación de facturas?",
+          "status": "insufficient",
+          "selected": [],
+          "intended_first": false
+        },
+        {
+          "question": "Where do new hires book orientation?",
+          "status": "extractive",
+          "selected": [
+            "HR"
+          ],
+          "intended_first": true
+        },
+        {
+          "question": "I'm a new employee. How can I sign up for orientation?",
+          "status": "extractive",
+          "selected": [
+            "HR"
+          ],
+          "intended_first": true
+        },
+        {
+          "question": "¿Dónde me inscribo a la inducción para empleados nuevos?",
+          "status": "insufficient",
+          "selected": [],
+          "intended_first": false
+        },
+        {
+          "question": "Who approves vendor renewals?",
+          "status": "extractive",
+          "selected": [
+            "Procurement"
+          ],
+          "intended_first": true
+        },
+        {
+          "question": "Whose permission do I need to renew a vendor agreement?",
+          "status": "extractive",
+          "selected": [
+            "Procurement"
+          ],
+          "intended_first": true
+        },
+        {
+          "question": "¿Quién autoriza las renovaciones de proveedores?",
+          "status": "insufficient",
+          "selected": [],
+          "intended_first": false
+        },
+        {
+          "question": "Who approves an Atlas rollback?",
+          "status": "extractive",
+          "selected": [
+            "Operations"
+          ],
+          "intended_first": true
+        },
+        {
+          "question": "Who can sign off on rolling back Atlas?",
+          "status": "extractive",
+          "selected": [
+            "Operations"
+          ],
+          "intended_first": true
+        },
+        {
+          "question": "¿Quién puede autorizar una reversión de Atlas?",
+          "status": "extractive",
+          "selected": [
+            "Operations"
+          ],
+          "intended_first": true
+        },
+        {
+          "question": "Why did Atlas switch to durable queues?",
+          "status": "extractive",
+          "selected": [
+            "Engineering"
+          ],
+          "intended_first": true
+        },
+        {
+          "question": "What problem did the durable queue migration solve for Atlas?",
+          "status": "extractive",
+          "selected": [
+            "Engineering"
+          ],
+          "intended_first": true
+        },
+        {
+          "question": "¿Por qué migró Atlas a colas persistentes?",
+          "status": "extractive",
+          "selected": [
+            "Operations"
+          ],
+          "intended_first": false
+        }
+      ],
+      "controls": [
+        {
+          "question": "How much does a Nimbus subscription cost?",
+          "status": "insufficient",
+          "selected": [],
+          "intended_first": false
+        },
+        {
+          "question": "How many paid holidays do new hires get?",
+          "status": "insufficient",
+          "selected": [],
+          "intended_first": false
+        },
+        {
+          "question": "¿Cuánto cuesta la formación de Atlas?",
+          "status": "insufficient",
+          "selected": [],
+          "intended_first": false
+        },
+        {
+          "question": "What is the office Wi-Fi password?",
+          "status": "insufficient",
+          "selected": [],
+          "intended_first": false
+        }
+      ],
+      "intended_first": 13,
+      "abstentions": 4,
+      "control_abstentions": 4,
+      "errors": 0
+    },
+    "hybrid": {
+      "rows": [
+        {
+          "question": "How long is the Nimbus refund window?",
+          "status": "extractive",
+          "selected": [
+            "Support"
+          ],
+          "intended_first": true
+        },
+        {
+          "question": "How many days do I have to get a refund for Nimbus?",
+          "status": "extractive",
+          "selected": [
+            "Support"
+          ],
+          "intended_first": true
+        },
+        {
+          "question": "¿Qué plazo tengo para pedir un reembolso de Nimbus?",
+          "status": "extractive",
+          "selected": [
+            "Support"
+          ],
+          "intended_first": true
+        },
+        {
+          "question": "When is invoice reconciliation due?",
+          "status": "extractive",
+          "selected": [
+            "Finance"
+          ],
+          "intended_first": true
+        },
+        {
+          "question": "What's the deadline for reconciling invoices?",
+          "status": "extractive",
+          "selected": [
+            "Finance"
+          ],
+          "intended_first": true
+        },
+        {
+          "question": "¿Cuándo vence la conciliación de facturas?",
+          "status": "extractive",
+          "selected": [
+            "Finance"
+          ],
+          "intended_first": true
+        },
+        {
+          "question": "Where do new hires book orientation?",
+          "status": "extractive",
+          "selected": [
+            "HR"
+          ],
+          "intended_first": true
+        },
+        {
+          "question": "I'm a new employee. How can I sign up for orientation?",
+          "status": "extractive",
+          "selected": [
+            "HR"
+          ],
+          "intended_first": true
+        },
+        {
+          "question": "¿Dónde me inscribo a la inducción para empleados nuevos?",
+          "status": "extractive",
+          "selected": [
+            "HR"
+          ],
+          "intended_first": true
+        },
+        {
+          "question": "Who approves vendor renewals?",
+          "status": "extractive",
+          "selected": [
+            "Procurement"
+          ],
+          "intended_first": true
+        },
+        {
+          "question": "Whose permission do I need to renew a vendor agreement?",
+          "status": "extractive",
+          "selected": [
+            "Procurement"
+          ],
+          "intended_first": true
+        },
+        {
+          "question": "¿Quién autoriza las renovaciones de proveedores?",
+          "status": "extractive",
+          "selected": [
+            "Procurement"
+          ],
+          "intended_first": true
+        },
+        {
+          "question": "Who approves an Atlas rollback?",
+          "status": "extractive",
+          "selected": [
+            "Operations"
+          ],
+          "intended_first": true
+        },
+        {
+          "question": "Who can sign off on rolling back Atlas?",
+          "status": "extractive",
+          "selected": [
+            "Operations"
+          ],
+          "intended_first": true
+        },
+        {
+          "question": "¿Quién puede autorizar una reversión de Atlas?",
+          "status": "extractive",
+          "selected": [
+            "Operations"
+          ],
+          "intended_first": true
+        },
+        {
+          "question": "Why did Atlas switch to durable queues?",
+          "status": "extractive",
+          "selected": [
+            "Engineering"
+          ],
+          "intended_first": true
+        },
+        {
+          "question": "What problem did the durable queue migration solve for Atlas?",
+          "status": "extractive",
+          "selected": [
+            "Engineering"
+          ],
+          "intended_first": true
+        },
+        {
+          "question": "¿Por qué migró Atlas a colas persistentes?",
+          "status": "extractive",
+          "selected": [
+            "Operations"
+          ],
+          "intended_first": false
+        }
+      ],
+      "controls": [
+        {
+          "question": "How much does a Nimbus subscription cost?",
+          "status": "insufficient",
+          "selected": [],
+          "intended_first": false
+        },
+        {
+          "question": "How many paid holidays do new hires get?",
+          "status": "insufficient",
+          "selected": [],
+          "intended_first": false
+        },
+        {
+          "question": "¿Cuánto cuesta la formación de Atlas?",
+          "status": "insufficient",
+          "selected": [],
+          "intended_first": false
+        },
+        {
+          "question": "What is the office Wi-Fi password?",
+          "status": "insufficient",
+          "selected": [],
+          "intended_first": false
+        }
+      ],
+      "intended_first": 17,
+      "abstentions": 0,
+      "control_abstentions": 4,
+      "errors": 0
+    }
+  },
+  "no_reviews": {
+    "lexical": {
+      "summary": {
+        "original": {
+          "questions": 6,
+          "intended_first": 6,
+          "intended_in_results": 6,
+          "reviewed": 0
+        },
+        "paraphrase": {
+          "questions": 6,
+          "intended_first": 5,
+          "intended_in_results": 5,
+          "reviewed": 0
+        },
+        "spanish": {
+          "questions": 6,
+          "intended_first": 2,
+          "intended_in_results": 3,
+          "reviewed": 0
+        }
+      },
+      "rows": [
+        {
+          "team": "Support",
+          "variant": "original",
+          "question": "How long is the Nimbus refund window?",
+          "status": "evidence",
+          "first_source": "Support",
+          "first_similarity": null,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Support",
+          "variant": "paraphrase",
+          "question": "How many days do I have to get a refund for Nimbus?",
+          "status": "evidence",
+          "first_source": "Support",
+          "first_similarity": null,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Support",
+          "variant": "spanish",
+          "question": "¿Qué plazo tengo para pedir un reembolso de Nimbus?",
+          "status": "evidence",
+          "first_source": "Support",
+          "first_similarity": null,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Finance",
+          "variant": "original",
+          "question": "When is invoice reconciliation due?",
+          "status": "evidence",
+          "first_source": "Finance",
+          "first_similarity": null,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Finance",
+          "variant": "paraphrase",
+          "question": "What's the deadline for reconciling invoices?",
+          "status": "insufficient",
+          "first_source": null,
+          "first_similarity": null,
+          "intended_first": false,
+          "intended_in_results": false,
+          "reviewed": false
+        },
+        {
+          "team": "Finance",
+          "variant": "spanish",
+          "question": "¿Cuándo vence la conciliación de facturas?",
+          "status": "insufficient",
+          "first_source": null,
+          "first_similarity": null,
+          "intended_first": false,
+          "intended_in_results": false,
+          "reviewed": false
+        },
+        {
+          "team": "HR",
+          "variant": "original",
+          "question": "Where do new hires book orientation?",
+          "status": "evidence",
+          "first_source": "HR",
+          "first_similarity": null,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "HR",
+          "variant": "paraphrase",
+          "question": "I'm a new employee. How can I sign up for orientation?",
+          "status": "evidence",
+          "first_source": "HR",
+          "first_similarity": null,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "HR",
+          "variant": "spanish",
+          "question": "¿Dónde me inscribo a la inducción para empleados nuevos?",
+          "status": "insufficient",
+          "first_source": null,
+          "first_similarity": null,
+          "intended_first": false,
+          "intended_in_results": false,
+          "reviewed": false
+        },
+        {
+          "team": "Procurement",
+          "variant": "original",
+          "question": "Who approves vendor renewals?",
+          "status": "evidence",
+          "first_source": "Procurement",
+          "first_similarity": null,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Procurement",
+          "variant": "paraphrase",
+          "question": "Whose permission do I need to renew a vendor agreement?",
+          "status": "evidence",
+          "first_source": "Procurement",
+          "first_similarity": null,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Procurement",
+          "variant": "spanish",
+          "question": "¿Quién autoriza las renovaciones de proveedores?",
+          "status": "insufficient",
+          "first_source": null,
+          "first_similarity": null,
+          "intended_first": false,
+          "intended_in_results": false,
+          "reviewed": false
+        },
+        {
+          "team": "Operations",
+          "variant": "original",
+          "question": "Who approves an Atlas rollback?",
+          "status": "evidence",
+          "first_source": "Operations",
+          "first_similarity": null,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Operations",
+          "variant": "paraphrase",
+          "question": "Who can sign off on rolling back Atlas?",
+          "status": "evidence",
+          "first_source": "Operations",
+          "first_similarity": null,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Operations",
+          "variant": "spanish",
+          "question": "¿Quién puede autorizar una reversión de Atlas?",
+          "status": "evidence",
+          "first_source": "Operations",
+          "first_similarity": null,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Engineering",
+          "variant": "original",
+          "question": "Why did Atlas switch to durable queues?",
+          "status": "evidence",
+          "first_source": "Engineering",
+          "first_similarity": null,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Engineering",
+          "variant": "paraphrase",
+          "question": "What problem did the durable queue migration solve for Atlas?",
+          "status": "evidence",
+          "first_source": "Engineering",
+          "first_similarity": null,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Engineering",
+          "variant": "spanish",
+          "question": "¿Por qué migró Atlas a colas persistentes?",
+          "status": "evidence",
+          "first_source": "Operations",
+          "first_similarity": null,
+          "intended_first": false,
+          "intended_in_results": true,
+          "reviewed": false
+        }
+      ]
+    },
+    "semantic": {
+      "summary": {
+        "original": {
+          "questions": 6,
+          "intended_first": 6,
+          "intended_in_results": 6,
+          "reviewed": 0
+        },
+        "paraphrase": {
+          "questions": 6,
+          "intended_first": 6,
+          "intended_in_results": 6,
+          "reviewed": 0
+        },
+        "spanish": {
+          "questions": 6,
+          "intended_first": 5,
+          "intended_in_results": 6,
+          "reviewed": 0
+        }
+      },
+      "rows": [
+        {
+          "team": "Support",
+          "variant": "original",
+          "question": "How long is the Nimbus refund window?",
+          "status": "evidence",
+          "first_source": "Support",
+          "first_similarity": 0.8813954239538857,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Support",
+          "variant": "paraphrase",
+          "question": "How many days do I have to get a refund for Nimbus?",
+          "status": "evidence",
+          "first_source": "Support",
+          "first_similarity": 0.785050304190076,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Support",
+          "variant": "spanish",
+          "question": "¿Qué plazo tengo para pedir un reembolso de Nimbus?",
+          "status": "evidence",
+          "first_source": "Support",
+          "first_similarity": 0.708619452657769,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Finance",
+          "variant": "original",
+          "question": "When is invoice reconciliation due?",
+          "status": "evidence",
+          "first_source": "Finance",
+          "first_similarity": 0.6234704361104717,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Finance",
+          "variant": "paraphrase",
+          "question": "What's the deadline for reconciling invoices?",
+          "status": "evidence",
+          "first_source": "Finance",
+          "first_similarity": 0.6610058764825497,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Finance",
+          "variant": "spanish",
+          "question": "¿Cuándo vence la conciliación de facturas?",
+          "status": "evidence",
+          "first_source": "Finance",
+          "first_similarity": 0.48255294372617985,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "HR",
+          "variant": "original",
+          "question": "Where do new hires book orientation?",
+          "status": "evidence",
+          "first_source": "HR",
+          "first_similarity": 0.748320111112476,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "HR",
+          "variant": "paraphrase",
+          "question": "I'm a new employee. How can I sign up for orientation?",
+          "status": "evidence",
+          "first_source": "HR",
+          "first_similarity": 0.5686995357998215,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "HR",
+          "variant": "spanish",
+          "question": "¿Dónde me inscribo a la inducción para empleados nuevos?",
+          "status": "evidence",
+          "first_source": "HR",
+          "first_similarity": 0.5156292458267847,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Procurement",
+          "variant": "original",
+          "question": "Who approves vendor renewals?",
+          "status": "evidence",
+          "first_source": "Procurement",
+          "first_similarity": 0.7877390776952358,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Procurement",
+          "variant": "paraphrase",
+          "question": "Whose permission do I need to renew a vendor agreement?",
+          "status": "evidence",
+          "first_source": "Procurement",
+          "first_similarity": 0.6697374201177628,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Procurement",
+          "variant": "spanish",
+          "question": "¿Quién autoriza las renovaciones de proveedores?",
+          "status": "evidence",
+          "first_source": "Procurement",
+          "first_similarity": 0.665578958718104,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Operations",
+          "variant": "original",
+          "question": "Who approves an Atlas rollback?",
+          "status": "evidence",
+          "first_source": "Operations",
+          "first_similarity": 0.7395754860923613,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Operations",
+          "variant": "paraphrase",
+          "question": "Who can sign off on rolling back Atlas?",
+          "status": "evidence",
+          "first_source": "Operations",
+          "first_similarity": 0.6017639495134945,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Operations",
+          "variant": "spanish",
+          "question": "¿Quién puede autorizar una reversión de Atlas?",
+          "status": "evidence",
+          "first_source": "Operations",
+          "first_similarity": 0.6093733461501317,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Engineering",
+          "variant": "original",
+          "question": "Why did Atlas switch to durable queues?",
+          "status": "evidence",
+          "first_source": "Engineering",
+          "first_similarity": 0.7508365130389835,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Engineering",
+          "variant": "paraphrase",
+          "question": "What problem did the durable queue migration solve for Atlas?",
+          "status": "evidence",
+          "first_source": "Engineering",
+          "first_similarity": 0.6698106100509793,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Engineering",
+          "variant": "spanish",
+          "question": "¿Por qué migró Atlas a colas persistentes?",
+          "status": "evidence",
+          "first_source": "Operations",
+          "first_similarity": 0.571227256031047,
+          "intended_first": false,
+          "intended_in_results": true,
+          "reviewed": false
+        }
+      ]
+    },
+    "hybrid": {
+      "summary": {
+        "original": {
+          "questions": 6,
+          "intended_first": 6,
+          "intended_in_results": 6,
+          "reviewed": 0
+        },
+        "paraphrase": {
+          "questions": 6,
+          "intended_first": 6,
+          "intended_in_results": 6,
+          "reviewed": 0
+        },
+        "spanish": {
+          "questions": 6,
+          "intended_first": 5,
+          "intended_in_results": 6,
+          "reviewed": 0
+        }
+      },
+      "rows": [
+        {
+          "team": "Support",
+          "variant": "original",
+          "question": "How long is the Nimbus refund window?",
+          "status": "evidence",
+          "first_source": "Support",
+          "first_similarity": 0.8813954239538857,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Support",
+          "variant": "paraphrase",
+          "question": "How many days do I have to get a refund for Nimbus?",
+          "status": "evidence",
+          "first_source": "Support",
+          "first_similarity": 0.785050304190076,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Support",
+          "variant": "spanish",
+          "question": "¿Qué plazo tengo para pedir un reembolso de Nimbus?",
+          "status": "evidence",
+          "first_source": "Support",
+          "first_similarity": 0.708619452657769,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Finance",
+          "variant": "original",
+          "question": "When is invoice reconciliation due?",
+          "status": "evidence",
+          "first_source": "Finance",
+          "first_similarity": 0.6234704361104717,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Finance",
+          "variant": "paraphrase",
+          "question": "What's the deadline for reconciling invoices?",
+          "status": "evidence",
+          "first_source": "Finance",
+          "first_similarity": 0.6610058764825497,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Finance",
+          "variant": "spanish",
+          "question": "¿Cuándo vence la conciliación de facturas?",
+          "status": "evidence",
+          "first_source": "Finance",
+          "first_similarity": 0.48255294372617985,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "HR",
+          "variant": "original",
+          "question": "Where do new hires book orientation?",
+          "status": "evidence",
+          "first_source": "HR",
+          "first_similarity": 0.748320111112476,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "HR",
+          "variant": "paraphrase",
+          "question": "I'm a new employee. How can I sign up for orientation?",
+          "status": "evidence",
+          "first_source": "HR",
+          "first_similarity": 0.5686995357998215,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "HR",
+          "variant": "spanish",
+          "question": "¿Dónde me inscribo a la inducción para empleados nuevos?",
+          "status": "evidence",
+          "first_source": "HR",
+          "first_similarity": 0.5156292458267847,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Procurement",
+          "variant": "original",
+          "question": "Who approves vendor renewals?",
+          "status": "evidence",
+          "first_source": "Procurement",
+          "first_similarity": 0.7877390776952358,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Procurement",
+          "variant": "paraphrase",
+          "question": "Whose permission do I need to renew a vendor agreement?",
+          "status": "evidence",
+          "first_source": "Procurement",
+          "first_similarity": 0.6697374201177628,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Procurement",
+          "variant": "spanish",
+          "question": "¿Quién autoriza las renovaciones de proveedores?",
+          "status": "evidence",
+          "first_source": "Procurement",
+          "first_similarity": 0.665578958718104,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Operations",
+          "variant": "original",
+          "question": "Who approves an Atlas rollback?",
+          "status": "evidence",
+          "first_source": "Operations",
+          "first_similarity": 0.7395754860923613,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Operations",
+          "variant": "paraphrase",
+          "question": "Who can sign off on rolling back Atlas?",
+          "status": "evidence",
+          "first_source": "Operations",
+          "first_similarity": 0.6017639495134945,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Operations",
+          "variant": "spanish",
+          "question": "¿Quién puede autorizar una reversión de Atlas?",
+          "status": "evidence",
+          "first_source": "Operations",
+          "first_similarity": 0.6093733461501317,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Engineering",
+          "variant": "original",
+          "question": "Why did Atlas switch to durable queues?",
+          "status": "evidence",
+          "first_source": "Engineering",
+          "first_similarity": 0.7508365130389835,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Engineering",
+          "variant": "paraphrase",
+          "question": "What problem did the durable queue migration solve for Atlas?",
+          "status": "evidence",
+          "first_source": "Engineering",
+          "first_similarity": 0.6698106100509793,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Engineering",
+          "variant": "spanish",
+          "question": "¿Por qué migró Atlas a colas persistentes?",
+          "status": "evidence",
+          "first_source": "Operations",
+          "first_similarity": 0.571227256031047,
+          "intended_first": false,
+          "intended_in_results": true,
+          "reviewed": false
+        }
+      ]
+    }
+  },
+  "before_variant_review": {
+    "lexical": {
+      "summary": {
+        "original": {
+          "questions": 6,
+          "intended_first": 6,
+          "intended_in_results": 6,
+          "reviewed": 6
+        },
+        "paraphrase": {
+          "questions": 6,
+          "intended_first": 5,
+          "intended_in_results": 5,
+          "reviewed": 0
+        },
+        "spanish": {
+          "questions": 6,
+          "intended_first": 2,
+          "intended_in_results": 3,
+          "reviewed": 0
+        }
+      },
+      "rows": [
+        {
+          "team": "Support",
+          "variant": "original",
+          "question": "How long is the Nimbus refund window?",
+          "status": "reviewed",
+          "first_source": "Support",
+          "first_similarity": null,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": true
+        },
+        {
+          "team": "Support",
+          "variant": "paraphrase",
+          "question": "How many days do I have to get a refund for Nimbus?",
+          "status": "evidence",
+          "first_source": "Support",
+          "first_similarity": null,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Support",
+          "variant": "spanish",
+          "question": "¿Qué plazo tengo para pedir un reembolso de Nimbus?",
+          "status": "evidence",
+          "first_source": "Support",
+          "first_similarity": null,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Finance",
+          "variant": "original",
+          "question": "When is invoice reconciliation due?",
+          "status": "reviewed",
+          "first_source": "Finance",
+          "first_similarity": null,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": true
+        },
+        {
+          "team": "Finance",
+          "variant": "paraphrase",
+          "question": "What's the deadline for reconciling invoices?",
+          "status": "insufficient",
+          "first_source": null,
+          "first_similarity": null,
+          "intended_first": false,
+          "intended_in_results": false,
+          "reviewed": false
+        },
+        {
+          "team": "Finance",
+          "variant": "spanish",
+          "question": "¿Cuándo vence la conciliación de facturas?",
+          "status": "insufficient",
+          "first_source": null,
+          "first_similarity": null,
+          "intended_first": false,
+          "intended_in_results": false,
+          "reviewed": false
+        },
+        {
+          "team": "HR",
+          "variant": "original",
+          "question": "Where do new hires book orientation?",
+          "status": "reviewed",
+          "first_source": "HR",
+          "first_similarity": null,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": true
+        },
+        {
+          "team": "HR",
+          "variant": "paraphrase",
+          "question": "I'm a new employee. How can I sign up for orientation?",
+          "status": "evidence",
+          "first_source": "HR",
+          "first_similarity": null,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "HR",
+          "variant": "spanish",
+          "question": "¿Dónde me inscribo a la inducción para empleados nuevos?",
+          "status": "insufficient",
+          "first_source": null,
+          "first_similarity": null,
+          "intended_first": false,
+          "intended_in_results": false,
+          "reviewed": false
+        },
+        {
+          "team": "Procurement",
+          "variant": "original",
+          "question": "Who approves vendor renewals?",
+          "status": "reviewed",
+          "first_source": "Procurement",
+          "first_similarity": null,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": true
+        },
+        {
+          "team": "Procurement",
+          "variant": "paraphrase",
+          "question": "Whose permission do I need to renew a vendor agreement?",
+          "status": "evidence",
+          "first_source": "Procurement",
+          "first_similarity": null,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Procurement",
+          "variant": "spanish",
+          "question": "¿Quién autoriza las renovaciones de proveedores?",
+          "status": "insufficient",
+          "first_source": null,
+          "first_similarity": null,
+          "intended_first": false,
+          "intended_in_results": false,
+          "reviewed": false
+        },
+        {
+          "team": "Operations",
+          "variant": "original",
+          "question": "Who approves an Atlas rollback?",
+          "status": "reviewed",
+          "first_source": "Operations",
+          "first_similarity": null,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": true
+        },
+        {
+          "team": "Operations",
+          "variant": "paraphrase",
+          "question": "Who can sign off on rolling back Atlas?",
+          "status": "evidence",
+          "first_source": "Operations",
+          "first_similarity": null,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Operations",
+          "variant": "spanish",
+          "question": "¿Quién puede autorizar una reversión de Atlas?",
+          "status": "evidence",
+          "first_source": "Operations",
+          "first_similarity": null,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Engineering",
+          "variant": "original",
+          "question": "Why did Atlas switch to durable queues?",
+          "status": "reviewed",
+          "first_source": "Engineering",
+          "first_similarity": null,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": true
+        },
+        {
+          "team": "Engineering",
+          "variant": "paraphrase",
+          "question": "What problem did the durable queue migration solve for Atlas?",
+          "status": "evidence",
+          "first_source": "Engineering",
+          "first_similarity": null,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Engineering",
+          "variant": "spanish",
+          "question": "¿Por qué migró Atlas a colas persistentes?",
+          "status": "evidence",
+          "first_source": "Operations",
+          "first_similarity": null,
+          "intended_first": false,
+          "intended_in_results": true,
+          "reviewed": false
+        }
+      ]
+    },
+    "semantic": {
+      "summary": {
+        "original": {
+          "questions": 6,
+          "intended_first": 6,
+          "intended_in_results": 6,
+          "reviewed": 6
+        },
+        "paraphrase": {
+          "questions": 6,
+          "intended_first": 6,
+          "intended_in_results": 6,
+          "reviewed": 0
+        },
+        "spanish": {
+          "questions": 6,
+          "intended_first": 5,
+          "intended_in_results": 6,
+          "reviewed": 0
+        }
+      },
+      "rows": [
+        {
+          "team": "Support",
+          "variant": "original",
+          "question": "How long is the Nimbus refund window?",
+          "status": "reviewed",
+          "first_source": "Support",
+          "first_similarity": null,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": true
+        },
+        {
+          "team": "Support",
+          "variant": "paraphrase",
+          "question": "How many days do I have to get a refund for Nimbus?",
+          "status": "evidence",
+          "first_source": "Support",
+          "first_similarity": 0.785050304190076,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Support",
+          "variant": "spanish",
+          "question": "¿Qué plazo tengo para pedir un reembolso de Nimbus?",
+          "status": "evidence",
+          "first_source": "Support",
+          "first_similarity": 0.708619452657769,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Finance",
+          "variant": "original",
+          "question": "When is invoice reconciliation due?",
+          "status": "reviewed",
+          "first_source": "Finance",
+          "first_similarity": null,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": true
+        },
+        {
+          "team": "Finance",
+          "variant": "paraphrase",
+          "question": "What's the deadline for reconciling invoices?",
+          "status": "evidence",
+          "first_source": "Finance",
+          "first_similarity": 0.6610058764825497,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Finance",
+          "variant": "spanish",
+          "question": "¿Cuándo vence la conciliación de facturas?",
+          "status": "evidence",
+          "first_source": "Finance",
+          "first_similarity": 0.48255294372617985,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "HR",
+          "variant": "original",
+          "question": "Where do new hires book orientation?",
+          "status": "reviewed",
+          "first_source": "HR",
+          "first_similarity": null,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": true
+        },
+        {
+          "team": "HR",
+          "variant": "paraphrase",
+          "question": "I'm a new employee. How can I sign up for orientation?",
+          "status": "evidence",
+          "first_source": "HR",
+          "first_similarity": 0.5686995357998215,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "HR",
+          "variant": "spanish",
+          "question": "¿Dónde me inscribo a la inducción para empleados nuevos?",
+          "status": "evidence",
+          "first_source": "HR",
+          "first_similarity": 0.5156292458267847,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Procurement",
+          "variant": "original",
+          "question": "Who approves vendor renewals?",
+          "status": "reviewed",
+          "first_source": "Procurement",
+          "first_similarity": null,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": true
+        },
+        {
+          "team": "Procurement",
+          "variant": "paraphrase",
+          "question": "Whose permission do I need to renew a vendor agreement?",
+          "status": "evidence",
+          "first_source": "Procurement",
+          "first_similarity": 0.6697374201177628,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Procurement",
+          "variant": "spanish",
+          "question": "¿Quién autoriza las renovaciones de proveedores?",
+          "status": "evidence",
+          "first_source": "Procurement",
+          "first_similarity": 0.665578958718104,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Operations",
+          "variant": "original",
+          "question": "Who approves an Atlas rollback?",
+          "status": "reviewed",
+          "first_source": "Operations",
+          "first_similarity": null,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": true
+        },
+        {
+          "team": "Operations",
+          "variant": "paraphrase",
+          "question": "Who can sign off on rolling back Atlas?",
+          "status": "evidence",
+          "first_source": "Operations",
+          "first_similarity": 0.6017639495134945,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Operations",
+          "variant": "spanish",
+          "question": "¿Quién puede autorizar una reversión de Atlas?",
+          "status": "evidence",
+          "first_source": "Operations",
+          "first_similarity": 0.6093733461501317,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Engineering",
+          "variant": "original",
+          "question": "Why did Atlas switch to durable queues?",
+          "status": "reviewed",
+          "first_source": "Engineering",
+          "first_similarity": null,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": true
+        },
+        {
+          "team": "Engineering",
+          "variant": "paraphrase",
+          "question": "What problem did the durable queue migration solve for Atlas?",
+          "status": "evidence",
+          "first_source": "Engineering",
+          "first_similarity": 0.6698106100509793,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Engineering",
+          "variant": "spanish",
+          "question": "¿Por qué migró Atlas a colas persistentes?",
+          "status": "evidence",
+          "first_source": "Operations",
+          "first_similarity": 0.571227256031047,
+          "intended_first": false,
+          "intended_in_results": true,
+          "reviewed": false
+        }
+      ]
+    },
+    "hybrid": {
+      "summary": {
+        "original": {
+          "questions": 6,
+          "intended_first": 6,
+          "intended_in_results": 6,
+          "reviewed": 6
+        },
+        "paraphrase": {
+          "questions": 6,
+          "intended_first": 6,
+          "intended_in_results": 6,
+          "reviewed": 0
+        },
+        "spanish": {
+          "questions": 6,
+          "intended_first": 5,
+          "intended_in_results": 6,
+          "reviewed": 0
+        }
+      },
+      "rows": [
+        {
+          "team": "Support",
+          "variant": "original",
+          "question": "How long is the Nimbus refund window?",
+          "status": "reviewed",
+          "first_source": "Support",
+          "first_similarity": null,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": true
+        },
+        {
+          "team": "Support",
+          "variant": "paraphrase",
+          "question": "How many days do I have to get a refund for Nimbus?",
+          "status": "evidence",
+          "first_source": "Support",
+          "first_similarity": 0.785050304190076,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Support",
+          "variant": "spanish",
+          "question": "¿Qué plazo tengo para pedir un reembolso de Nimbus?",
+          "status": "evidence",
+          "first_source": "Support",
+          "first_similarity": 0.708619452657769,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Finance",
+          "variant": "original",
+          "question": "When is invoice reconciliation due?",
+          "status": "reviewed",
+          "first_source": "Finance",
+          "first_similarity": null,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": true
+        },
+        {
+          "team": "Finance",
+          "variant": "paraphrase",
+          "question": "What's the deadline for reconciling invoices?",
+          "status": "evidence",
+          "first_source": "Finance",
+          "first_similarity": 0.6610058764825497,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Finance",
+          "variant": "spanish",
+          "question": "¿Cuándo vence la conciliación de facturas?",
+          "status": "evidence",
+          "first_source": "Finance",
+          "first_similarity": 0.48255294372617985,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "HR",
+          "variant": "original",
+          "question": "Where do new hires book orientation?",
+          "status": "reviewed",
+          "first_source": "HR",
+          "first_similarity": null,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": true
+        },
+        {
+          "team": "HR",
+          "variant": "paraphrase",
+          "question": "I'm a new employee. How can I sign up for orientation?",
+          "status": "evidence",
+          "first_source": "HR",
+          "first_similarity": 0.5686995357998215,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "HR",
+          "variant": "spanish",
+          "question": "¿Dónde me inscribo a la inducción para empleados nuevos?",
+          "status": "evidence",
+          "first_source": "HR",
+          "first_similarity": 0.5156292458267847,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Procurement",
+          "variant": "original",
+          "question": "Who approves vendor renewals?",
+          "status": "reviewed",
+          "first_source": "Procurement",
+          "first_similarity": null,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": true
+        },
+        {
+          "team": "Procurement",
+          "variant": "paraphrase",
+          "question": "Whose permission do I need to renew a vendor agreement?",
+          "status": "evidence",
+          "first_source": "Procurement",
+          "first_similarity": 0.6697374201177628,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Procurement",
+          "variant": "spanish",
+          "question": "¿Quién autoriza las renovaciones de proveedores?",
+          "status": "evidence",
+          "first_source": "Procurement",
+          "first_similarity": 0.665578958718104,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Operations",
+          "variant": "original",
+          "question": "Who approves an Atlas rollback?",
+          "status": "reviewed",
+          "first_source": "Operations",
+          "first_similarity": null,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": true
+        },
+        {
+          "team": "Operations",
+          "variant": "paraphrase",
+          "question": "Who can sign off on rolling back Atlas?",
+          "status": "evidence",
+          "first_source": "Operations",
+          "first_similarity": 0.6017639495134945,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Operations",
+          "variant": "spanish",
+          "question": "¿Quién puede autorizar una reversión de Atlas?",
+          "status": "evidence",
+          "first_source": "Operations",
+          "first_similarity": 0.6093733461501317,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Engineering",
+          "variant": "original",
+          "question": "Why did Atlas switch to durable queues?",
+          "status": "reviewed",
+          "first_source": "Engineering",
+          "first_similarity": null,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": true
+        },
+        {
+          "team": "Engineering",
+          "variant": "paraphrase",
+          "question": "What problem did the durable queue migration solve for Atlas?",
+          "status": "evidence",
+          "first_source": "Engineering",
+          "first_similarity": 0.6698106100509793,
+          "intended_first": true,
+          "intended_in_results": true,
+          "reviewed": false
+        },
+        {
+          "team": "Engineering",
+          "variant": "spanish",
+          "question": "¿Por qué migró Atlas a colas persistentes?",
+          "status": "evidence",
+          "first_source": "Operations",
+          "first_similarity": 0.571227256031047,
+          "intended_first": false,
+          "intended_in_results": true,
+          "reviewed": false
+        }
+      ]
+    }
+  },
+  "negative_controls": {
+    "lexical": [
+      {
+        "question": "How much does a Nimbus subscription cost?",
+        "status": "evidence"
+      },
+      {
+        "question": "How many paid holidays do new hires get?",
+        "status": "evidence"
+      },
+      {
+        "question": "¿Cuánto cuesta la formación de Atlas?",
+        "status": "evidence"
+      },
+      {
+        "question": "What is the office Wi-Fi password?",
+        "status": "evidence"
+      }
+    ],
+    "semantic": [
+      {
+        "question": "How much does a Nimbus subscription cost?",
+        "status": "evidence"
+      },
+      {
+        "question": "How many paid holidays do new hires get?",
+        "status": "insufficient"
+      },
+      {
+        "question": "¿Cuánto cuesta la formación de Atlas?",
+        "status": "evidence"
+      },
+      {
+        "question": "What is the office Wi-Fi password?",
+        "status": "insufficient"
+      }
+    ],
+    "hybrid": [
+      {
+        "question": "How much does a Nimbus subscription cost?",
+        "status": "evidence"
+      },
+      {
+        "question": "How many paid holidays do new hires get?",
+        "status": "evidence"
+      },
+      {
+        "question": "¿Cuánto cuesta la formación de Atlas?",
+        "status": "evidence"
+      },
+      {
+        "question": "What is the office Wi-Fi password?",
+        "status": "evidence"
+      }
+    ]
+  },
+  "checks_per_mode": {
+    "reviewed_after_explicit_review": 18,
+    "outside_team_empty": 18,
+    "withdrawn_empty": 18
+  }
+}

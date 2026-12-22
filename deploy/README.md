@@ -12,26 +12,27 @@ The gateway must authenticate remote clients, use TLS, map identities to individ
 
 ## Upgrading existing instances
 
-AI Brain 0.13.0 uses schema v12. The existing wallcheck service account, unit and database path are unchanged. Back up the database before upgrading. The developer commands do not require access to service state.
+AI Brain 0.14.0 uses schema v13. The existing wallcheck service account, unit and database path are unchanged. Back up the database before upgrading. The developer commands do not require access to service state.
 
 1. Stop traffic and the old service. Verify your recovery copy before opening the database with the new release. Review any existing custom systemd overrides and switch clients to the Unix socket.
 2. Check all parent directories are trusted. The state directory must be owned by the service user with mode 0700. Existing database, WAL, shared memory and journal files must be regular files with one link, owned by that user with mode 0600. Never discard sidecars during an upgrade.
-3. The first database command upgrades v1 through v11 to v12 atomically. Version 1 also receives the analytics tables with no grants. **Tokens from v1 and v2 expire 24 hours after migration.** Existing v3 token deadlines stay unchanged. Rotate and distribute new tokens through a secret manager within that window. Restarting does not reset it.
+3. The first database command upgrades v1 through v12 to v13 atomically. Version 1 also receives the analytics tables with no grants. **Tokens from v1 and v2 expire 24 hours after migration.** Existing v3 token deadlines stay unchanged. Rotate and distribute new tokens through a secret manager within that window. Restarting does not reset it.
 4. When crossing v3, incoming direct shares, team memberships and analytics grants for disabled users are removed. Exclusions, ownership, outgoing shares, team definitions in reports, history and administrative roles remain. Review permissions before re-enabling anyone.
 5. Version 4 derives the UTC calendar from existing work entries and recovers the latest dataset reviewer from audit history where available. Existing reports retain version 1 metric semantics and advisory quality status. New calendar fields require explicit approval and new grants. No imported work is assumed reconciled. Plan a maintenance window and storage space for calendar and index construction.
 6. Version 5 starts with no approved guidance. Review [domain examples](../CONTEXT.md) before using new phrasing or the optional planner. Built-in questions keep working. Check high-volume reports against the 50,000-fact limit before reopening the gateway. Review each active domain within 90 days and after a relevant definition or approval change.
 7. Versions 6 through 10 add private memory, reviewed shared plans, confirmation feedback, voluntary contributions and impact assessment. Version 11 adds indexes and initializes a new generation per grant. Reissue pending suggestions after the upgrade. Review the included analytics instructions and confirm each active domain still has the expected approval and revision before enabling model proposals. Confirm your [retention policy](../KNOWLEDGE.md#forget-private-mappings) and decide which local accounts may run the optional socket client. The adapter stays outside the service unit.
 8. Version 12 creates empty knowledge spaces, sources, passage indexes and reviewed answer storage. No existing content is copied.
-9. Old binaries reject schema v12. Roll back by stopping the service and restoring the verified pre-upgrade snapshot into a fresh private directory. Reconcile changes since that snapshot before admitting traffic.
+9. Version 13 adds passage vectors and import fingerprints. Existing deployments continue to use keywords. Before enabling the optional model, [backfill the index](../MULTILINGUAL.md#enable-local-search) as the service user. The installer places the optional tools in `/usr/local/share/doc/wallcheck/tools`. It installs no interpreter, model weights, scheduled sync or active connector.
+10. Old binaries reject schema v13. Roll back by stopping the service and restoring the verified pre-upgrade snapshot into a fresh private directory. Reconcile changes since that snapshot before admitting traffic.
 
 ## Installation
 
 Use a Linux host with systemd, glibc compatible with the build host and the matching CPU architecture. Build from source with `make package` or obtain a trusted archive and digest. Compare the checksum against a digest from a trusted channel before executing code. Extract as an unprivileged user in a fresh private directory. The example uses x86-64.
 
 ```sh
-sha256sum -c ai-brain-0.13.0-linux-amd64.tar.gz.sha256
-tar -xzf ai-brain-0.13.0-linux-amd64.tar.gz
-cd ai-brain-0.13.0-linux-amd64
+sha256sum -c ai-brain-0.14.0-linux-amd64.tar.gz.sha256
+tar -xzf ai-brain-0.14.0-linux-amd64.tar.gz
+cd ai-brain-0.14.0-linux-amd64
 sha256sum -c MANIFEST.sha256
 ./ai-brain version
 ```

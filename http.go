@@ -26,17 +26,20 @@ type failure struct {
 func (e failure) Error() string { return e.message }
 
 var (
-	missing   = failure{404, "not found"}
-	invalid   = failure{400, "invalid request"}
-	forbidden = failure{403, "permission denied"}
-	blocked   = failure{403, "an ethical wall prevents sharing"}
-	conflict  = failure{409, "wall version conflict"}
-	busy      = failure{503, "service unavailable"}
+	unauthorized = failure{401, "authentication required"}
+	missing      = failure{404, "not found"}
+	invalid      = failure{400, "invalid request"}
+	forbidden    = failure{403, "permission denied"}
+	blocked      = failure{403, "an ethical wall prevents sharing"}
+	conflict     = failure{409, "wall version conflict"}
+	busy         = failure{503, "service unavailable"}
 )
 
 type request struct {
 	*http.Request
 	tx            *sql.Tx
+	semantic      bool
+	vectors       [][]byte
 	user          string
 	admin         bool
 	body          []byte
@@ -52,7 +55,9 @@ func (r *request) requireCurrent(until int64) {
 
 type endpoint func(*request) (any, error)
 
-func api(db *sql.DB) http.Handler {
+func api(db *sql.DB) http.Handler { return apiWithEncoder(db, nil) }
+
+func apiWithEncoder(db *sql.DB, encode embedFunc) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), time.Second)
@@ -74,7 +79,7 @@ func api(db *sql.DB) http.Handler {
 				return
 			}
 			r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
-			result, err := execute(db, r, fn)
+			result, err := execute(db, r, fn, encode)
 			reply(w, result, err)
 		})
 	}
@@ -82,6 +87,7 @@ func api(db *sql.DB) http.Handler {
 	handle("GET /v1/brain/spaces", brainSpaces)
 	handle("PUT /v1/brain/spaces/{space}/sources/{origin}/{external}", syncBrainSource)
 	handle("GET /v1/brain/sources/{id}", openBrainSource)
+	handle("GET /v1/brain/spaces/{space}/imports/{origin}", importInventory)
 	handle("POST /v1/brain/research", research)
 	handle("POST /v1/brain/memories", proposeAnswer)
 	handle("GET /v1/brain/spaces/{space}/reviews", pendingAnswers)
@@ -173,9 +179,9 @@ func validRequest(r *http.Request, body []byte) bool {
 
 // Read the bounded request before acquiring SQLite's writer lock. Verify identity,
 // authorize and run the operation in a single transaction. Never stream a partial result.
-func execute(db *sql.DB, r *http.Request, fn endpoint) (any, error) {
+func execute(db *sql.DB, r *http.Request, fn endpoint, encode embedFunc) (any, error) {
 	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	unauthorized := failure{401, "authentication required"}
+
 	if !ok || !bearer.MatchString(token) || len(r.Header.Values("Authorization")) != 1 {
 		return nil, unauthorized
 	}
@@ -196,6 +202,39 @@ func execute(db *sql.DB, r *http.Request, fn endpoint) (any, error) {
 			return nil, failure{415, "expected application/json"}
 		}
 	}
+	// Only validated, authenticated endpoints can produce an inference request.
+	// Release SQLite during inference, then repeat the original operation with
+	// the original credentials and body. A token, grant or revision may change.
+	run := func(vectors [][]byte) (any, error) {
+		return transaction(db, r, fn, body, token, encode != nil, vectors)
+	}
+	result, err := run(nil)
+	job, ok := result.(inference)
+	if err != nil || !ok {
+		return result, err
+	}
+	if encode == nil {
+		return nil, busy
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	vectors, err := encode(ctx, job)
+	if err != nil || len(vectors) != len(job) {
+		return nil, busy
+	}
+	for _, v := range vectors {
+		if !validVector(v) {
+			return nil, busy
+		}
+	}
+	result, err = run(vectors)
+	if _, ok = result.(inference); ok {
+		return nil, busy
+	}
+	return result, err
+}
+
+func transaction(db *sql.DB, r *http.Request, fn endpoint, body []byte, token string, semantic bool, vectors [][]byte) (any, error) {
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
 	tx, err := db.BeginTx(ctx, nil)
@@ -203,7 +242,7 @@ func execute(db *sql.DB, r *http.Request, fn endpoint) (any, error) {
 		return nil, err
 	}
 	defer tx.Rollback()
-	req := &request{Request: r.WithContext(ctx), tx: tx, body: body}
+	req := &request{Request: r.WithContext(ctx), tx: tx, body: body, semantic: semantic, vectors: vectors}
 	digest := sha256.Sum256([]byte(token))
 	var expires int64
 	err = tx.QueryRowContext(ctx, "SELECT id,admin,token_expires FROM people WHERE digest=? AND token_expires>unixepoch()", digest[:]).Scan(&req.user, &req.admin, &expires)

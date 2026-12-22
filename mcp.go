@@ -97,13 +97,13 @@ func (a analyst) callTool(name string, raw json.RawMessage) (any, error) {
 	args := request{body: raw}
 	if a.brain {
 		var q struct {
-			Question, Space string
-			Limit           int
+			Question, Space, Mode string
+			Limit                 int
 		}
 		if name != "company_research" || args.decode(&q) != nil || !validBrainQuestion(q.Question) {
 			return nil, invalid
 		}
-		return a.investigate(brainQuery{Question: q.Question, Space: q.Space, Limit: q.Limit})
+		return a.investigate(brainQuery{Question: q.Question, Space: q.Space, Mode: q.Mode, Limit: q.Limit})
 	}
 	switch name {
 	case "wallcheck_evidence":
