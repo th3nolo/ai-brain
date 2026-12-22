@@ -24,6 +24,41 @@ Suppose a customer asks for a refund 20 days after purchase. Search for “How l
 
 AI Brain detects differences between approved answers to the same question. It cannot infer every disagreement buried in unreviewed documents. A human still decides whether to issue the refund.
 
+## Ask in another language
+
+A Spanish-speaking teammate asks “¿Qué plazo tengo para pedir un reembolso de Nimbus?” The product name can help find the English refund policy. If the question is about invoice reconciliation, English text may share no useful words with a Spanish question. Even when a name matches, the wrong document can rank first. For example, two teams use the name Atlas for different decisions.
+
+Review recurring questions in the wording people use. A teammate can propose the Spanish question with an answer supported by the original passage. A steward who understands both languages should check the meaning, audience and effective date. AI Brain preserves the approved text. It has no built-in translation step. A source revision invalidates every answer linked to that revision.
+
+### Check what a pilot measures
+
+The [question exercise](https://github.com/th3nolo/ai-brain/blob/main/test/question_check.py) runs the actual service on a private socket using six fictional English documents. It starts with one approved question per team. It asks those six questions, six English paraphrases and six Spanish variants across all spaces. Look at three outcomes separately.
+
+- **Intended passage first.** Can the reader find the right passage without sorting through unrelated results?
+- **Intended passage anywhere.** Is the right passage among the results, even if another source ranks higher?
+- **Reviewed answer.** Has the steward approved this wording and is the cited revision still current?
+
+Then the exercise submits and approves each additional wording with the same English answer, checks a reader outside all spaces and withdraws the sources. These steps simulate review to test the API. They cannot judge the quality of a translation or the time a person saves.
+
+Run from a source checkout on Linux with Python 3.10 or later after `make build`.
+
+```sh
+python3 test/question_check.py ./ai-brain > questions.json
+jq '.summary' questions.json
+```
+
+Ten local runs of version 0.13.0 with the same six documents produced the following counts per run before approving additional wording. Each run uses the same questions. Tied results can change order.
+
+| Questions | Intended passage first | Intended passage anywhere | Reviewed answer |
+| --- | --- | --- | --- |
+| Original English | 6 of 6 | 6 of 6 | 6 of 6 |
+| English paraphrase | 5 of 6 | 5 of 6 | 0 of 6 |
+| Spanish | 2 of 6 | 3 of 6 | 0 of 6 |
+
+For the Spanish question about durable queues, a passage about Atlas rollbacks ranked above the migration decision. Both documents mention Atlas. The reader still needed to check which passage supported the decision.
+
+After explicit approval, all 18 questions returned the corresponding reviewed English answer. A reader outside the spaces saw no passages. With all sources withdrawn, no answers or passages remained available. Measure your own questions separately. This exercise uses keyword search and synthetic review actions without a language model.
+
 ## Turn a correction into team knowledge
 
 **Reader.** Propose one concise answer tied to a specific passage. Include only facts everyone in the space may read. Keep customer identifiers out of reusable guidance.

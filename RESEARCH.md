@@ -34,6 +34,8 @@ Build a departmental evaluation set before scaling. Include known answers, ambig
 | [incident.io · Data agent evaluations](https://incident.io/blog/evals-for-agentic-data-systems) | Turn failures into replayable cases and test factual outcomes. | Use the existing calculation checks for metrics. Add missed questions to the department benchmark only after redaction and review. |
 | [nao · Testing analytics agents](https://getnao.io/blog/analytics-agent-benchmark-context-stack/) | Compare results with independently known answers. | The existing metric suite tests calculations independently of their presentation. Apply the same principle to evidence selection. |
 
+The [six-team question exercise](GUIDE.md#ask-in-another-language) separates finding the intended passage from returning a reviewed answer. Start multilingual pilots with questions collected in each team's own words. Track retrieval misses even when a steward later adds an explicit mapping.
+
 ## 3. Add channels and specialist capabilities to that foundation
 
 | Reading | Principle | Project decision |

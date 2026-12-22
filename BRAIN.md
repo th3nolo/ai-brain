@@ -97,6 +97,8 @@ A publication includes a `title`, `kind`, `body`, `revision` and `expires_at` in
 
 ### Reading results
 
+The reviewed question key preserves capitalization, punctuation, dates and negation. Only whitespace is normalized. For recurring paraphrases or different languages, [review the additional wording](GUIDE.md#ask-in-another-language). Multiple approvals can cite the same passage.
+
 Questions are limited to 512 bytes and 48 distinct search terms. Match counts are lexical evidence, never a probability of truth. An inverted index matches distinct lowercased terms after common English words are removed. Ranking keeps the strongest passage per source, then orders sources by matches, title overlap, capture time and stable ID. Only visible and unexpired records participate. Capture time is ingestion time. It does not establish when a policy became effective.
 
 | Status | Recommended action |
