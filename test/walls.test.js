@@ -114,6 +114,8 @@ test('context rechecks files after a policy or matter change between ranking and
 test('a file grant is still required inside a readable project', () => {
   const db = createDemo();
   db.files.get('terms').readers.delete('maya');
+  assert.equal(db.attach('maya', 'summary', 'room'), false);
+  assert.equal(db.chats.get('summary').sources.has('room'), false);
   assert.deepEqual(db.context('maya', 'room', ['terms']), []);
   assert.deepEqual(db.read('maya', 'room').files.map(f => f.id), ['precedent']);
 });
