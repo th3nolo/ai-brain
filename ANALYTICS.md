@@ -2,7 +2,7 @@
 
 A team can share a report without sharing the underlying documents. Wallcheck stores the query definition and reruns it as each viewer. The same report can correctly show different totals to two colleagues.
 
-This is a single-host adaptation of [Cloudflare’s Town Lake and Skipper architecture](https://blog.cloudflare.com/our-unified-data-platform/). It uses two curated SQL datasets and the existing [resource authorization views](schema.sql). The [version 2 migration](analytics.sql) adds review records, expiring grants, work events, and report definitions. It leaves all analytics access closed at first. [Schema v3](security.sql) enforces credential lifetimes and removes incoming grants on disable. [Schema v4](dimensions.sql) adds facts, calendar dimensions, checks, feedback and report versioning. [Schema v5](context.sql) adds steward approval of example queries. [Schema v6](memory.sql) adds private question memory. [Schema v7](semantic.sql) supports paraphrases and steward decisions. [Schema v8](feedback.sql) isolates feedback on confirmed matches. Both APIs and the question client ship in the [same package](README.md#one-linux-package).
+This is a single-host adaptation of [Cloudflare’s Town Lake and Skipper architecture](https://blog.cloudflare.com/our-unified-data-platform/). It uses two curated SQL datasets and the existing [resource authorization views](schema.sql). The [version 2 migration](analytics.sql) adds review records, expiring grants, work events, and report definitions. It leaves all analytics access closed at first. [Schema v3](security.sql) enforces credential lifetimes and removes incoming grants on disable. [Schema v4](dimensions.sql) adds facts, calendar dimensions, checks, feedback and report versioning. [Schema v5](context.sql) adds steward approval of example queries. [Schema v6](memory.sql) adds private question memory. [Schema v7](semantic.sql) supports paraphrases and steward decisions. [Schema v8](feedback.sql) isolates feedback on confirmed matches. [Schema v9](collective.sql) records opt-in contributions. Both APIs and the question client ship in the [same package](README.md#one-linux-package).
 
 ## Run it
 
@@ -152,6 +152,29 @@ api "$another_reader" POST analytics/query '{"question":"Show the number of docu
 ```
 
 To stop reuse, submit `{"decision":"withdraw"}` to the same PUT route. Rejected and withdrawn IDs cannot be approved again. Each domain supports 256 pending and approved entries combined. Review expiry blocks access, and updating the domain review removes its candidates and approvals. A shared plan has its own lifecycle. Forgetting a personal mapping leaves the steward's decision intact. Readers can flag shared answers with categorical feedback. Only the steward can withdraw a shared plan.
+
+### Collective proposals from recurring corrections
+
+Corrections are private by default. Add `contribute: true` when submitting a replacement to let it count toward a steward proposal. For example, if the confirmed answer counted all resources but the question called for files, submit the narrower plan.
+
+```sh
+id=$(printf '%s\n' "$answer" | jq -er .query_id)
+api "$reader" PUT "analytics/feedback/$id" \
+  '{"reason":"filter","corrected_sql":"SELECT COUNT(*) FROM inventory WHERE kind = '\''file'\''","contribute":true}'
+```
+
+The caller must own the query and have a current, correctable private mapping. Contributions must change the plan within the same reviewed domain and measure. Wallcheck rejects contributions containing a date range or an owner email grouping in either calculation. Leave out `contribute` for private feedback. Repeating a submission requires the same consent choice. Older private corrections stay private after upgrade.
+
+The review queue automatically proposes a change when **three distinct enabled accounts** with current dataset grants have made the same correction in the last 30 days. Wallcheck compares canonical original SQL, corrected SQL and reason under the current domain revision and review version. Different questions can lead to the same change. Stewards should check whether both calculations are valid for different questions.
+
+```sh
+api "$admin" GET analytics/domains/holdings/learnings |
+  jq '.[] | select(.collective and .state == "pending")'
+```
+
+The steward sees `previous_sql`, `sql`, `reason` and the proposal ID. The list omits contributor identities, prompts, result rows and exact counts. Existing administrator audit permissions still apply. The threshold limits disclosure but cannot guarantee anonymity in small teams. The queue favors the most common changes and shows at most one proposal per replacement, within the existing 256-item limit.
+
+Use the same decision endpoint shown above. The server recomputes eligibility at decision time. A proposal that lost support returns 404. A dismissed, superseded, expired or evicted correction stops counting. Rejection or withdrawal retires the same change for this review. Approval makes the corrected plan available for matching. It leaves the original calculation intact and grants no data access. Approved plans follow the normal steward withdrawal and domain review lifecycle.
 
 ## Personal query memory
 

@@ -110,6 +110,8 @@ func remember(r *request, domain, statement string, g *guidanceTrace) error {
 
 var staleMemory = failure{409, "no current personal plan for this query"}
 
+func correctionGeneration(id string) string { return "correction/" + id }
+
 func reviseMemory(r *request, generation, id, statement string) error {
 	if statement == "" {
 		_, err := r.tx.ExecContext(r.Context(), "UPDATE question_memory SET dismissed=1 WHERE actor=? AND generation=? AND embedded=1", r.user, generation)
@@ -148,7 +150,7 @@ func reviseMemory(r *request, generation, id, statement string) error {
 			return err
 		}
 		_, err = r.tx.ExecContext(r.Context(), `UPDATE question_memory SET generation=?,statement=?,created=unixepoch() WHERE actor=? AND generation=?`,
-			"correction/"+id, statement, r.user, generation)
+			correctionGeneration(id), statement, r.user, generation)
 		return err
 	}
 	return staleMemory

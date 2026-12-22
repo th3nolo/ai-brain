@@ -187,8 +187,9 @@ func (p plan) quality(r *request, prov *provenance, now int64) error {
 // Do not store free-form feedback, result values or a copy of the prompt.
 func queryFeedback(r *request) (any, error) {
 	var input struct {
-		Reason    string
-		Corrected string `json:"corrected_sql"`
+		Reason     string
+		Corrected  string `json:"corrected_sql"`
+		Contribute bool   `json:"contribute"`
 	}
 	if r.decode(&input) != nil || !slices.Contains([]string{"metric", "filter", "freshness", "other"}, input.Reason) {
 		return nil, invalid
@@ -201,14 +202,21 @@ func queryFeedback(r *request) (any, error) {
 		}
 		input.Corrected = p.String()
 	}
-	var generation, route string
+	var generation, route, original string
 	var seq int64
-	err := r.tx.QueryRowContext(r.Context(), `SELECT seq,coalesce(json_extract(detail,'$.guidance.generation'),''),coalesce(json_extract(detail,'$.route'),'') FROM audit WHERE action='analytics.query'
- AND actor=? AND json_extract(detail,'$.query_id')=?`, r.user, id).Scan(&seq, &generation, &route)
+	err := r.tx.QueryRowContext(r.Context(), `SELECT seq,coalesce(json_extract(detail,'$.guidance.generation'),''),coalesce(json_extract(detail,'$.route'),''),coalesce(json_extract(detail,'$.sql'),'') FROM audit WHERE action='analytics.query'
+ AND actor=? AND json_extract(detail,'$.query_id')=?`, r.user, id).Scan(&seq, &generation, &route, &original)
 	if err != nil {
 		return nil, err
 	}
-	result, err := r.tx.ExecContext(r.Context(), "INSERT INTO query_feedback(query_seq,reason,corrected_sql) VALUES(?,?,?) ON CONFLICT DO NOTHING", seq, input.Reason, input.Corrected)
+	var contribution any
+	if input.Contribute {
+		if !shareableCorrection(original, input.Corrected) {
+			return nil, invalid
+		}
+		contribution = correctionGeneration(id)
+	}
+	result, err := r.tx.ExecContext(r.Context(), "INSERT INTO query_feedback(query_seq,reason,corrected_sql,contribution) VALUES(?,?,?,?) ON CONFLICT(query_seq) DO NOTHING", seq, input.Reason, input.Corrected, contribution)
 	if err != nil {
 		return nil, err
 	}
@@ -218,10 +226,11 @@ func queryFeedback(r *request) (any, error) {
 	}
 	if n == 0 {
 		var old, statement string
-		if err = r.tx.QueryRowContext(r.Context(), "SELECT reason,corrected_sql FROM query_feedback WHERE query_seq=?", seq).Scan(&old, &statement); err != nil {
+		var contributed bool
+		if err = r.tx.QueryRowContext(r.Context(), "SELECT reason,corrected_sql,contribution IS NOT NULL FROM query_feedback WHERE query_seq=?", seq).Scan(&old, &statement, &contributed); err != nil {
 			return nil, err
 		}
-		if old != input.Reason || statement != input.Corrected {
+		if old != input.Reason || statement != input.Corrected || contributed != input.Contribute {
 			return nil, failure{409, "feedback already recorded"}
 		}
 		return map[string]bool{"ok": true}, nil
