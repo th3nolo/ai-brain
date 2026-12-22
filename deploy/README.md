@@ -6,7 +6,13 @@ Run one service and one private state directory per firm, on local storage. The 
 
 Bind to numeric loopback only. Keep the listener off public networks. For remote clients use an authenticated proxy with TLS, rate limits, restrictive network policy, and redaction of authorization headers and sensitive queries. Never put tokens into URLs, command arguments, or application logs. Review [OWASP’s API guidance](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html) for the surrounding deployment.
 
-Use encrypted volumes and backups. The database contains plaintext documents, identity metadata and wall history. Token digests are stored in place of raw tokens. Audit rows track successful changes in the same transaction as the data. Export them to separately protected storage if the operator must be audited. They do not cover denied attempts or every read.
+Use encrypted volumes and backups. The database contains plaintext documents, identity metadata and wall history. Token digests are stored in place of raw tokens. Audit rows track successful changes in the same transaction as the data. Export them to separately protected storage if the operator must be audited. The [analytics API](../ANALYTICS.md) also logs queries and authenticated handler rejections. Other reads and denials are outside this audit stream.
+
+## Upgrading existing instances
+
+Back up the private state directory before upgrading. The first CLI operation that opens the database or the first service start migrates version 1 to version 2 atomically. Analytics begins with no approvals or grants. Existing walls, resource history, shares, and users stay in place. The previous binary rejects version 2. To roll back, stop the service and restore a verified pre-upgrade backup into a fresh directory. Reconcile changes made since the snapshot.
+
+Dataset grants are attached to the identity until expiry or revocation. Token rotation does not refresh their lifetime. A disabled identity cannot authenticate. If re-enabling a user with a different scope, revoke old grants first.
 
 ## Installation
 

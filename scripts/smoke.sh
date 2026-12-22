@@ -19,6 +19,7 @@ cleanup() {
 trap cleanup EXIT
 run_cli() { ./wallcheck -db "$tmp/db" "$@"; }
 start_server() {
+  : >"$tmp/log"
   ./wallcheck -db "$tmp/db" -listen 127.0.0.1:0 serve 2>"$tmp/log" &
   pid=$!
   for attempt in {1..100}; do
@@ -46,6 +47,7 @@ request() {
 admin=$(run_cli add-admin policy policy@firm.example)
 owner=$(run_cli add owner owner@firm.example)
 reader=$(run_cli add reader reader@firm.example)
+run_cli team deal owner reader
 start_server
 for matter in A B; do
   request "$admin" PUT "matters/$matter" 200 '{"name":"Deal","client":"Example"}'
@@ -59,6 +61,19 @@ request "$owner" PUT "resources/$chat/shares/user/reader" 200
 request "$reader" GET "resources/$chat" 200
 jq -e '.body=="45 days"' "$tmp/response" >/dev/null
 echo '200  Reader opens a directly shared chat'
+request "$owner" PUT "resources/$chat/events/review" 200 '{"day":"2026-06-01","minutes":30}'
+request "$reader" POST analytics/query 403 '{"question":"Total minutes by matter?"}'
+request "$admin" PUT analytics/catalog/worklog 200 '{"columns":["minutes","matter","day"],"expected_version":0}'
+for person in owner reader; do
+  request "$admin" PUT "analytics/grants/worklog/$person" 200 '{"ttl_seconds":600,"version":1}'
+done
+printf '%s\n' "$reader" | ./wallcheck -listen "$addr" ask 'Total minutes by matter from 2026-06-01 to 2026-06-30?' >"$tmp/response"
+jq -e '.rows == [{"group":"A","value":30}]' "$tmp/response" >/dev/null
+request "$owner" POST analytics/reports 200 "$(jq -c '{team:"deal",sql:.sql}' "$tmp/response")"
+report=$(jq -er .id "$tmp/response")
+request "$reader" GET "analytics/reports/$report" 200
+jq -e '.rows == [{"group":"A","value":30}]' "$tmp/response" >/dev/null
+echo '200  The CLI and shared report show 30 minutes'
 request "$owner" DELETE "resources/$chat/sources/$file" 200
 request "$admin" PUT matters/B/wall 200 '{"mode":"exclude","emails":["reader@firm.example"],"expected_version":1}'
 request "$reader" GET "resources/$chat" 404
@@ -69,6 +84,14 @@ request "$reader" GET "resources/$chat" 404
 jq -e '.=={"error":"not found"}' "$tmp/response" >/dev/null
 request "$owner" GET "resources/$chat" 200
 echo '404  Denial survived restart, owner still has access'
+request "$reader" GET "analytics/reports/$report" 200
+jq -e '.rows == []' "$tmp/response" >/dev/null
+request "$owner" GET "analytics/reports/$report" 200
+jq -e '.rows == [{"group":"A","value":30}]' "$tmp/response" >/dev/null
+echo '200  Same report after restart, reader sees no rows and owner still sees 30 minutes'
+request "$admin" DELETE analytics/grants/worklog/reader 200
+request "$reader" GET "analytics/reports/$report" 403
+echo '403  Revoked dataset grant blocks the report'
 run_cli disable owner
 request "$owner" GET "resources/$chat" 401
 echo '401  Disabled token rejected by the running server'
