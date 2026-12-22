@@ -185,18 +185,29 @@ func (p plan) quality(r *request, prov *provenance, now int64) error {
 // Only a query's original caller can submit one categorical correction.
 // Do not store free-form feedback, result values or a copy of the prompt.
 func queryFeedback(r *request) (any, error) {
-	var input struct{ Reason string }
+	var input struct {
+		Reason    string
+		Corrected string `json:"corrected_sql"`
+	}
 	if r.decode(&input) != nil || !slices.Contains([]string{"metric", "filter", "freshness", "other"}, input.Reason) {
 		return nil, invalid
 	}
 	id := r.PathValue("query")
+	if input.Corrected != "" {
+		p, err := parseSQL(input.Corrected)
+		if err != nil {
+			return nil, invalid
+		}
+		input.Corrected = p.String()
+	}
+	var generation string
 	var seq int64
-	err := r.tx.QueryRowContext(r.Context(), `SELECT seq FROM audit WHERE action='analytics.query'
- AND actor=? AND json_extract(detail,'$.query_id')=?`, r.user, id).Scan(&seq)
+	err := r.tx.QueryRowContext(r.Context(), `SELECT seq,coalesce(json_extract(detail,'$.guidance.generation'),'') FROM audit WHERE action='analytics.query'
+ AND actor=? AND json_extract(detail,'$.query_id')=?`, r.user, id).Scan(&seq, &generation)
 	if err != nil {
 		return nil, err
 	}
-	result, err := r.tx.ExecContext(r.Context(), "INSERT INTO query_feedback VALUES(?,?) ON CONFLICT DO NOTHING", seq, input.Reason)
+	result, err := r.tx.ExecContext(r.Context(), "INSERT INTO query_feedback(query_seq,reason,corrected_sql) VALUES(?,?,?) ON CONFLICT DO NOTHING", seq, input.Reason, input.Corrected)
 	if err != nil {
 		return nil, err
 	}
@@ -205,14 +216,19 @@ func queryFeedback(r *request) (any, error) {
 		return nil, err
 	}
 	if n == 0 {
-		var old string
-		if err = r.tx.QueryRowContext(r.Context(), "SELECT reason FROM query_feedback WHERE query_seq=?", seq).Scan(&old); err != nil {
+		var old, statement string
+		if err = r.tx.QueryRowContext(r.Context(), "SELECT reason,corrected_sql FROM query_feedback WHERE query_seq=?", seq).Scan(&old, &statement); err != nil {
 			return nil, err
 		}
-		if old != input.Reason {
+		if old != input.Reason || statement != input.Corrected {
 			return nil, failure{409, "feedback already recorded"}
 		}
 		return map[string]bool{"ok": true}, nil
+	}
+	if generation != "" || input.Corrected != "" {
+		if err := reviseMemory(r, generation, id, input.Corrected); err != nil {
+			return nil, err
+		}
 	}
 	return r.event("analytics.feedback", id, input.Reason)
 }

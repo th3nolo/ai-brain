@@ -1,6 +1,6 @@
 # Reviewing analyst guidance
 
-Wallcheck 0.5.0 ships three domain definitions with the Linux service. An administrator reviews the dataset and its columns. That administrator becomes the steward and decides whether to approve the domain guidance. **All guidance starts pending.** No examples are learned from query history.
+Wallcheck 0.6.0 ships three domain definitions with the Linux service. An administrator reviews the dataset and its columns. That administrator becomes the steward and decides whether to approve the domain guidance. **All guidance starts pending.** Shared examples remain steward-controlled. See [personal query memory](ANALYTICS.md#personal-query-memory) for private corrections.
 
 | Domain | Decision | Measure | Example question |
 | --- | --- | --- | --- |
@@ -45,7 +45,7 @@ Withdraw guidance by reading the current domain again and submitting its current
 
 1. Built-in grammar, named metrics, constrained SQL and reports still use the metric compiler. A recognized question stays deterministic, including when `-model` is present.
 2. For other questions the server checks approved example wording first. Matching normalizes case, whitespace and terminal punctuation. A match runs the reviewed SQL after normal access checks. There is no fuzzy match to a nearby calculation.
-3. Otherwise, whole-word triggers select a single domain. Missing coverage or ambiguity returns 422. The command line can use an optional local Ollama model for a new phrasing within one approved domain. Without a model there is no speculative query.
+3. Otherwise, whole-word triggers select a single domain. Missing coverage or ambiguity returns 422. An exact personal memory match within that reviewed domain skips the model. Otherwise the command line can use an optional local Ollama model for a new phrasing within one approved domain. Without a model there is no speculative query.
 4. The CLI requests one bundle with `POST /v1/analytics/context`. The model receives the question, runbook, constrained grammar, one measure, non-sensitive approved fields and applicable examples. Its system prompt is capped at 8 KiB. No credentials, private records, frequent values, historical questions, steward ID or result samples enter the planner context. Do not include confidential data in a question.
 5. A proposal must be bound to the original question, bundle revision and review version. The server routes again and checks its measure, dimensions, predicates, dataset grant and current walls. A stale review returns 409. Exact examples cannot be overridden by a proposal. The proposal label records the submitted path. It cannot prove a model understood a question.
 
@@ -61,7 +61,7 @@ All paths are relative to `/v1/analytics`. The [API conventions](API.md) and [qu
 | `PUT /domains/{domain}` | Current admin steward only. Send `revision`, `expected_version` and boolean `approve`. Approval lasts 90 days. |
 | `POST /context` | A user with a current grant supplies `question` for a domain outside the built-in grammar. Returns the reviewed bundle and an optional exact example ID. |
 | `POST /plan` | Accepts the same body as `/query` for preview. The input budget check reads the filtered relation and writes an audit event. |
-| `POST /query` | An approved example needs only `question`. For a new model proposal send `question`, `proposal`, `revision` and `review_version`. No raw email on either path. |
+| `POST /query` | An approved example or remembered question needs only `question`. For a new model proposal send `question`, `proposal`, `revision` and `review_version`. No raw email on either path. |
 | `GET /outcomes` | Admin only. Request counts grouped by UTC day and outcome over the past 30 days. |
 
 A dataset review changes its version and revokes outstanding dataset grants. The guidance revision binds to the filtered schema, metric and field expressions, dimensional model, examples, instructions and dataset version. Reapprove after relevant changes. Disabling a steward withdraws their approvals. An expired credential alone does not disable an identity. Guidance review governs examples and proposals. To close all access, revoke grants or change the dataset approval. Existing saved reports are independent normalized definitions subject to metric version, data grants, quality checks and ethical walls.

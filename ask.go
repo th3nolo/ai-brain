@@ -136,7 +136,7 @@ func (a analyst) answer(question string) (queryResult, error) {
 		if err := a.send("/context", body, &b); err != nil {
 			return answer, err
 		}
-		if b.Exact == "" {
+		if b.Exact == "" && !b.Memory {
 			sql, err := a.propose(question, b)
 			if err != nil {
 				return answer, err

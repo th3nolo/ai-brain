@@ -156,7 +156,9 @@ type bundle struct {
 	Schema        dataset `json:"schema"`
 	Revision      string  `json:"revision"`
 	ReviewVersion int64   `json:"review_version"`
-	Exact         string  `json:"exact,omitempty"`
+	Memory        bool    `json:"memory,omitempty"`
+	remembered    rememberedPlan
+	Exact         string `json:"exact,omitempty"`
 }
 type domainReview struct {
 	Bundle   bundle         `json:"bundle"`
@@ -323,6 +325,11 @@ func userBundle(r *request, question string) (bundle, error) {
 	if id != "" && !slices.ContainsFunc(b.Examples, func(e workedExample) bool { return e.ID == id }) {
 		return bundle{}, forbidden
 	}
+	if id == "" {
+		if err := b.recall(r, question); err != nil {
+			return bundle{}, err
+		}
+	}
 	return b, nil
 }
 
@@ -385,6 +392,8 @@ func listDomains(r *request) (any, error) {
 }
 
 type guidanceTrace struct {
+	Generation    string `json:"generation,omitempty"`
+	fingerprint   []byte
 	Method        string `json:"method"`
 	Revision      string `json:"revision"`
 	ReviewVersion int64  `json:"review_version"`
@@ -425,6 +434,14 @@ func resolveGuidance(r *request, in queryInput) (plan, *guidanceTrace, error) {
 		}
 		return plan{}, nil, forbidden
 	}
+	if b.Memory {
+		if in.Proposal != "" || in.Revision != "" || in.ReviewVersion != 0 {
+			return plan{}, nil, failure{409, "question already remembered, retry without a proposal"}
+		}
+		trace.Method = "memory"
+		trace.Generation = b.remembered.generation
+		return b.remembered.plan, trace, nil
+	}
 	if in.Proposal == "" {
 		return plan{}, nil, unsupportedQuestion
 	}
@@ -438,6 +455,7 @@ func resolveGuidance(r *request, in queryInput) (plan, *guidanceTrace, error) {
 	if !b.allows(p) {
 		return plan{}, nil, forbidden
 	}
+	trace.fingerprint = b.remembered.fingerprint
 	trace.Method = "proposal"
 	return p, trace, nil
 }

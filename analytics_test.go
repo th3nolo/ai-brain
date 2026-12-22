@@ -299,6 +299,10 @@ func TestDelegationAndModelRepair(t *testing.T) {
 	if got.Provenance.Route != "proposal" || got.Provenance.Guidance == nil {
 		t.Fatal("missing proposal trace")
 	}
+	f.group(f.create("file", "A", false))
+	if got, err = agent.answer("How many files are available?"); err != nil || calls != 2 || got.Provenance.Route != "memory" || got.Rows[0].Value != 2 {
+		t.Fatal("expected current rows without another model call", got, calls, err)
+	}
 	if got, err = agent.answer("How many documents can I open?"); err != nil || calls != 2 || got.Provenance.Route != "example" {
 		t.Fatal("exact example should bypass the model", err)
 	}

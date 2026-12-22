@@ -295,6 +295,12 @@ func runPlan(r *request, p plan, opts execution) (any, error) {
 	if a.Expires <= result.AsOf {
 		return nil, forbidden
 	}
+	if route == "proposal" {
+		opts.guidance.Generation = result.QueryID
+		if err := remember(r, domainID, result.SQL, opts.guidance); err != nil {
+			return nil, err
+		}
+	}
 	err = audit(r.tx, r.user, "analytics.query", p.dataset, map[string]any{
 		"route": route, "domain": domainID, "guidance": opts.guidance,
 		"query_id": result.QueryID, "metric": m.ID, "metric_version": m.Version, "quality": result.Provenance.Quality, "require_verified": opts.strict,

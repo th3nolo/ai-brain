@@ -2,7 +2,7 @@
 
 A team can share a report without sharing the underlying documents. Wallcheck stores the query definition and reruns it as each viewer. The same report can correctly show different totals to two colleagues.
 
-This is a single-host adaptation of [Cloudflare’s Town Lake and Skipper architecture](https://blog.cloudflare.com/our-unified-data-platform/). It uses two curated SQL datasets and the existing [resource authorization views](schema.sql). The [version 2 migration](analytics.sql) adds review records, expiring grants, work events, and report definitions. It leaves all analytics access closed at first. [Schema v3](security.sql) enforces credential lifetimes and removes incoming grants on disable. [Schema v4](dimensions.sql) adds facts, calendar dimensions, checks, feedback and report versioning. [Schema v5](context.sql) adds steward approval of example queries. Both APIs and the question client ship in the [same package](README.md#one-linux-package).
+This is a single-host adaptation of [Cloudflare’s Town Lake and Skipper architecture](https://blog.cloudflare.com/our-unified-data-platform/). It uses two curated SQL datasets and the existing [resource authorization views](schema.sql). The [version 2 migration](analytics.sql) adds review records, expiring grants, work events, and report definitions. It leaves all analytics access closed at first. [Schema v3](security.sql) enforces credential lifetimes and removes incoming grants on disable. [Schema v4](dimensions.sql) adds facts, calendar dimensions, checks, feedback and report versioning. [Schema v5](context.sql) adds steward approval of example queries. [Schema v6](memory.sql) adds private question memory. Both APIs and the question client ship in the [same package](README.md#one-linux-package).
 
 ## Run it
 
@@ -88,6 +88,24 @@ Only a currently cleared resource owner can reconcile it. The through date must 
 
 Exploratory queries return quality alongside rows. Set `require_verified:true` on a query or saved report to return 409 without results unless the status is live or reconciled. A strict worklog report needs a bounded period. Set the flag again when creating the report, since the SQL string contains no quality controls. A saved report pins its metric version and recalculates quality for each viewer. A version conflict requires an owner to review and recreate the report.
 
+## Personal query memory
+
+A successful planner proposal teaches Wallcheck how to answer the same question for that account. Repeat the question with the CLI or send just the question to the query endpoint. The context endpoint signals a hit with `"memory":true`. The CLI skips Ollama and the answer shows `provenance.route` as `memory`. Each execution gets a fresh query ID and recomputes results under current grants, walls and quality settings. Send `require_verified` on each strict request.
+
+Only case, whitespace and trailing question marks, periods and exclamation marks are normalized. Built-in questions and reviewed examples take priority. Previews, denied requests, reports and direct SQL never teach a mapping. Old audit entries lack question keys and cannot be imported. A successful plan can still misunderstand the question. Check the returned SQL, especially for relative dates because literal date ranges stay fixed.
+
+For example, if a planner counted all resources for a question about files, use the original or repeated answer's query ID to replace that interpretation.
+
+```sh
+id=$(printf '%s\n' "$answer" | jq -er .query_id)
+api "$reader" PUT "analytics/feedback/$id" \
+  '{"reason":"filter","corrected_sql":"SELECT COUNT(*) FROM inventory WHERE kind = '\''file'\''"}'
+```
+
+Send a reason alone to forget the matching interpretation. A replacement must use the same active domain, measure and permitted fields. For a different measure, forget and rephrase. A replacement for an obsolete or missing mapping returns 409. Feedback on an older interpretation cannot undo a newer fix. Repeating identical feedback is safe.
+
+Each account retains up to 256 mappings. They stop matching after 30 days from creation or correction, a new review or a revision change. Expired entries are pruned on the next proposal for that account. Disabling the account removes its mappings. Memory stores a keyed question fingerprint and canonical SQL, never prompt text or rows. Protect the database and backups because they contain the key and someone with both can test guesses. The audit and feedback history, including corrected SQL, survives forgetting.
+
 ## Corrections and evaluation
 
 A caller can record a single categorical correction on their own query. Valid reasons are `metric`, `filter`, `freshness` and `other`. The same correction is idempotent. A conflicting correction returns 409. Corrections have no effect on business definitions or access.
@@ -98,7 +116,7 @@ api "$reader" PUT "analytics/feedback/$id" '{"reason":"filter"}'
 api "$admin" GET analytics/quality
 ```
 
-The admin endpoint aggregates successful v4 queries and correction counts over 30 days by measure, input path and quality. Model proposals arrive through the SQL path. The counts measure reported corrections, with no inference about unreported errors. Review them with the [evaluation suite](metrics_test.go). Run `make evals` for a fixed dataset with hidden rows, duplicate shares, an idempotent retry and a quarter boundary. All 24 questions and their SQL replays must pass. CI publishes the per-case JSON stream under the tested commit.
+The admin endpoint aggregates successful v4 queries and correction counts over 30 days by measure, input path and quality. The proposal and memory routes distinguish initial plans from reuse. The counts measure reported corrections, with no inference about unreported errors. Review them with the [evaluation suite](metrics_test.go). Run `make evals` for a fixed dataset with hidden rows, duplicate shares, an idempotent retry and a quarter boundary. All 24 questions and their SQL replays must pass. CI publishes the per-case JSON stream under the tested commit.
 
 ## HTTP API
 
