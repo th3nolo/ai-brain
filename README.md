@@ -1,65 +1,77 @@
 # Wallcheck
 
-[**Open the interactive demo**](https://th3nolo.github.io/ethical-walls-poc/) · [Policy engine](docs/engine.js) · [Tests](test/)
+A Linux service for enforcing legal matter restrictions on files, projects, conversations, and retrieval. It runs as a single Go binary with an embedded SQLite schema. The server starts empty and uses its own identities, grants, and policy records.
 
-Can a lawyer read a shared AI summary after the source file they were barred from seeing has been removed? Try it with two fictional matters and four people.
+[Run the service](#run-the-service) · [HTTP API](API.md) · [Linux operations](deploy/README.md) · [Optional browser simulator](https://th3nolo.github.io/ethical-walls-poc/)
 
-**Credit** — This independent proof of concept is inspired by Harvey’s [*Building Ethical Wall Enforcement Into Harvey*](https://www.harvey.ai/blog/building-ethical-wall-enforcement-into-harvey) by Shuaiwei Cui, Lilly Xia, and Nick Howlett (November 13, 2026). All code, examples, and artwork here are original. Harvey is unaffiliated with this project.
+**Credit** — This independent implementation is inspired by Harvey’s [*Building Ethical Wall Enforcement Into Harvey*](https://www.harvey.ai/blog/building-ethical-wall-enforcement-into-harvey) by Shuaiwei Cui, Lilly Xia, and Nick Howlett (November 13, 2026). No affiliation with Harvey.
 
-## Try it in a minute
+## The invariant
 
-1. As **Maya**, remove **Merger precedent** from the deal summary. The answer still compares two review periods, so the Redwood check stays in the decision trace.
-2. Select **Leo** under **Acting as**. He has the deal team’s shared link. Redwood blocks him, so the conversation returns a 404.
-3. Switch to **Deal room**. In the filtered view Leo sees only the term sheet. Switch to the restricted view and the entire project disappears from his preview.
-4. **Reset demo**, then **Share** with **Nora**. The simulator switches to her view. In **Edit walls**, add Nora to Redwood’s block list and sync. The same conversation is now unavailable to her.
+A reader must have a resource grant **and** clearance for **every** matter attached to the work.
 
-Check **Simulate a provider outage** before syncing to see the previous policy stay in effect. Loading any example restores the original data.
+Consider a conversation filed under matter A that quotes a file from matter B. Removing the attachment leaves the quote in the answer. Wallcheck keeps B in the conversation’s history. If a wall later blocks a reader from B, even a previously shared link returns the same 404 as an unknown ID.
 
-## What the engine checks
+The [SQL views and trigger](schema.sql) make this rule explicit.
 
-A read needs ordinary permission **and** clearance for every matter attached to the work. The starting conversation combines Northstar’s allow list with Redwood’s block list.
+| Operation | Behavior |
+| --- | --- |
+| Import a matter | A new matter stays closed until its first policy arrives. Catalog updates leave the wall alone. |
+| Change a wall | Require the observed version. Replace membership and append the audit event in one transaction. Refuse unresolved block lists. |
+| Find a matter | Hide uncleared matches. Policy administrators can discover all matters, but get no automatic content access. |
+| Open a project | Filter unreadable files, or require clearance for every represented matter in restricted mode. |
+| Attach a project | Record every source matter, including uncited files and files added later. Detachment never subtracts history. |
+| Share work | Check direct recipients immediately. Resolve team membership and recheck current clearance on every open. |
+| Retrieve model inputs | Filter before ranking, then rejoin the access view before returning any text. |
 
-| Reader | Conversation permission | Northstar | Redwood | Result |
-| --- | --- | --- | --- | --- |
-| Maya | Owner | Pass | Pass | 200 |
-| Leo | Deal team | Pass | Blocked | 404 |
-| Nora | None | Pass | Pass | 404 |
-| Owen | Deal team | Blocked | Pass | 404 |
+## Run the service
 
-- **Policy sync** imports matter metadata separately. A missing policy denies access. A failed fetch or incomplete block list preserves the last policy. Unmatched people stay off allow lists.
-- **Matter search** checks current clearance before showing results. Owen can list all matters as a wall admin. Opening the work still requires clearance.
-- **Conversations** keep a history of source matters. Attaching a project adds every file’s matter, including uncited files.
-- **Retrieval** filters before ranking and rechecks current grants and walls before returning text. Search for `review` as Maya and Leo to compare their model inputs.
-- **Sharing** checks a direct recipient immediately. Group links and direct shares both require fresh checks on every read.
-
-## Run locally
-
-Use Node.js 22 or newer. No dependencies, API keys, or build step are required.
+Use Linux, Go 1.25 or newer with cgo enabled, a C compiler, and Make. The [SQLite driver](https://github.com/mattn/go-sqlite3) is the only Go module dependency. The smoke test uses Bash, curl and jq.
 
 ```sh
 git clone https://github.com/th3nolo/ethical-walls-poc.git
 cd ethical-walls-poc
-npm test
-npm start
+make test
+make smoke
 ```
 
-Open [localhost on port 3000](http://127.0.0.1:3000/). The browser simulator and the local HTTP API use the same engine with **separate in-memory copies** of the fixtures. Changes in one stay in that copy. Reload the page or restart the server to reset the respective copy.
+`make smoke` builds the binary and runs [a real HTTP scenario](scripts/smoke.sh) on a temporary loopback port. It creates accounts, writes policies, shares a conversation, removes a source, changes clearance, restarts the service, and verifies revocation. Its database is disposable.
 
-### Compare the API responses
+For a persistent instance, provision local identities once. These examples keep the tokens in shell variables. Protect them as credentials.
 
 ```sh
-base=http://127.0.0.1:3000/api
-curl -i -H 'X-Demo-User: maya' "$base/resources/summary"  # 200
-curl -i -H 'X-Demo-User: leo'  "$base/resources/summary"  # 404
-curl -i -H 'X-Demo-User: leo'  "$base/resources/unknown"  # same 404
-curl -H 'X-Demo-User: leo' "$base/matters?q=Redwood"      # []
-curl -H 'X-Demo-User: leo' "$base/retrieve?q=review"     # term sheet only
-curl -i -X POST -H 'X-Demo-User: maya' "$base/summary/share/nora"
-curl -i -H 'X-Demo-User: nora' "$base/resources/summary" # 200 after the share
+make build
+admin=$(./wallcheck add-admin policy policy@firm.example)
+owner=$(./wallcheck add maya maya@firm.example)
+reader=$(./wallcheck add leo leo@firm.example)
+./wallcheck team deal maya leo
+./wallcheck serve &
+pid=$!
 ```
 
-## Scope
+Once the listener starts, create a matter, open it to the two lawyers, and store a file.
 
-This is a teaching tool. **Use fictional data only.** GitHub Pages serves the static simulator, which intentionally exposes all fixtures and policy decisions. The local [HTTP API](server.js) omits diagnostic traces and returns the same status and body for unknown and denied resources. Its identity header is caller-controlled for testing. Anyone can impersonate any demo user.
+```sh
+api() {
+  printf 'Authorization: Bearer %s\n' "$1" |
+    curl -q --noproxy '*' -fsS -H @- -H 'Content-Type: application/json' \
+      -X "$2" "http://127.0.0.1:8080/v1/$3" --data-binary "${4-}"
+}
+api "$admin" PUT matters/A '{"client":"Northstar","name":"Acquisition"}'
+api "$admin" PUT matters/A/wall '{"mode":"include","emails":["maya@firm.example","leo@firm.example"],"expected_version":0}'
+file=$(api "$owner" POST resources '{"kind":"file","title":"Term sheet","matter":"A","body":"Review takes 30 days."}' | jq -er .id)
+api "$owner" PUT "resources/$file/shares/user/leo"
+api "$reader" GET "resources/$file"
+api "$admin" GET audit
+kill -TERM "$pid"
+```
 
-The example uses one workspace, a mock policy provider, in-memory search, and a fixed answer. It does not contact a model or implement authentication, durable jobs, persistent audit storage, or a production security boundary.
+The default database is `state/wallcheck.db`. The server binds to loopback only. See the [API reference](API.md) for supported operations, status codes, and limits.
+
+## Verification and scope
+
+- `make test` checks formatting and module integrity, runs Go vet, and executes the [integration tests](service_test.go) under the race detector. Tests include concurrent policy writes, rollback on audit failure, and access after restarting.
+- `make simulator` runs the optional Node.js tests for the [standalone simulator](docs/). GitHub Pages uses fictional data and its own JavaScript implementation. The Go service never trusts browser decisions or serves fixture data.
+- A [systemd unit](deploy/wallcheck.service) and [operations guide](deploy/README.md) cover local installation, credential rotation, backup, and restore.
+
+**Deployment boundary.** This is a single-firm, single-host reference service. It serializes authorization transactions and uses local opaque bearer tokens. It accepts policy pushes and returns text for a caller’s model. It does not poll a provider, infer undeclared sources, run an LLM, or provide SSO, encrypted storage, distributed replication, or tamper-proof logs. Review the [trust assumptions](deploy/README.md#trust-boundaries) before using confidential information.

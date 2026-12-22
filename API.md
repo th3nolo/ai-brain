@@ -1,0 +1,70 @@
+# HTTP API
+
+The service listens on `127.0.0.1:8080` by default. All routes except `GET /healthz` require `Authorization: Bearer <token>`. The local operator issues tokens with the CLI. User IDs in headers or JSON cannot select the acting user.
+
+Send UTF-8 JSON objects with `Content-Type: application/json`. Use lowercase field names. Maximum request size is 256 KiB. Successful calls return JSON with HTTP 200. Mutating link and share routes take an empty body. Identifiers for users, teams, and matters are 1–64 ASCII letters, digits, dots, hyphens, or underscores beginning with a letter or digit.
+
+## Policy management
+
+| Method and path | Caller | Body or result |
+| --- | --- | --- |
+| `PUT /v1/matters/{code}` | Admin | Upsert `{"client":"Northstar","name":"Acquisition","description":"Asset purchase"}`. Description is optional. |
+| `GET /v1/matters?q=term&after=code` | User | Search authorized metadata by code, client, name, and description. Admins can discover all metadata. |
+| `GET /v1/matters/{code}/wall` | Admin | Current mode, version, and member IDs. Pending matters have version 0. |
+| `PUT /v1/matters/{code}/wall` | Admin | Replace a policy with the object below. |
+| `GET /v1/audit?after=seq` | Admin | Events ordered by sequence, including policy before and after values. |
+
+```json
+{"mode":"exclude","emails":["leo@firm.example"],"expected_version":0}
+```
+
+Use `include` to grant clearance only to named people, `exclude` to block those named, or `open` with an empty array to clear everyone. A successful write increments the version. Emails are trimmed and lowercased. Unknown addresses in an inclusion list are omitted and counted in the response. An unknown address in an exclusion list aborts the entire write. A failed or missing update leaves stored policy unchanged.
+
+The caller pushes one complete snapshot per matter, up to 2,000 addresses. On conflict, reread the policy and reconcile with the source of truth. Blind retries with a newer version may overwrite a newer restriction. For an ambiguous network failure, inspect the wall and audit stream before retrying.
+
+## Content
+
+`POST /v1/resources` creates an immutable resource owned by the caller and returns an opaque `id`. Pass one object per call. Replace the example IDs with prior responses.
+
+```json
+{"kind":"file","matter":"B","title":"Precedent","body":"The review window is 45 days."}
+```
+
+```json
+{"kind":"project","matter":"A","title":"Deal room","restricted":false,"sources":["file_id"]}
+```
+
+```json
+{"kind":"chat","matter":"A","title":"Timeline","body":"Review takes 45 days.","sources":["project_id"]}
+```
+
+| Method and path | Effect |
+| --- | --- |
+| `GET /v1/resources?after=id` | List readable titles, IDs, kinds and primary matters. |
+| `GET /v1/resources/{id}` | Return authorized content and readable source summaries. |
+| `PUT /v1/resources/{id}/sources/{source}` | Owner links a file to a project, or a file or project to a chat. |
+| `DELETE /v1/resources/{id}/sources/{source}` | Owner detaches a readable source. Historical matter links remain. |
+| `PUT /v1/resources/{id}/shares/user/{person}` | Owner grants access after a matter check. |
+| `PUT /v1/resources/{id}/shares/team/{team}` | Owner grants access via a team. Every open checks membership and walls. |
+| `DELETE /v1/resources/{id}/shares/{kind}/{target}` | Remove that user or team grant. Other grants can still apply. |
+| `GET /v1/resources/{project}/context?q=review&limit=5` | Return readable matching files ranked by substring occurrences, breaking ties by ID. Limit is 1–10. |
+
+Lists return at most 100 rows. Pass the last ID or audit sequence in `after`. Text search uses SQLite’s built-in ASCII case folding. Projects and chats can each have 100 live sources. Project creation defaults to filtered mode. Restricted mode adds every file’s matter to the project gate. File grants remain independent of project grants.
+
+A caller attaching a whole project to a chat must be able to read every file. A chat reader needs permission on the chat and clearance for every inherited matter. A separate grant is needed to see each source’s metadata. Owners also lose access when blocked.
+
+When integrating a model, declare all inputs used by the derived work. Retrieve context immediately before use and discard it after the request. Link the project or all input files when saving the chat. The API cannot discover material copied outside this flow or recall bytes already delivered.
+
+## Errors
+
+| Status | Meaning |
+| --- | --- |
+| 400 / 413 / 415 | Invalid request, oversized body, or wrong media type |
+| 401 | Missing, invalid, disabled, or replaced token |
+| 403 | Admin access required or direct share blocked. A blocked share omits the matter name. |
+| 404 | Unknown or inaccessible content. Both return `{"error":"not found"}`. |
+| 409 | Stale wall version or source limit reached |
+| 422 | An exclusion list could not be resolved fully |
+| 503 | Service busy or database operation failed |
+
+`GET /healthz` checks database connectivity. It discloses no account or resource information.

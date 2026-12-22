@@ -1,7 +1,7 @@
 {
-  "name": "ethical-walls-poc",
+  "name": "wallcheck-simulator",
   "private": true,
   "type": "module",
   "engines": { "node": ">=22" },
-  "scripts": { "test": "node --test", "start": "node server.js" }
+  "scripts": { "test": "node --test" }
 }

@@ -1,0 +1,8 @@
+/wallcheck
+/state/
+*.db
+*.db-*
+*.sqlite*
+*.token
+.env*
+coverage.out
