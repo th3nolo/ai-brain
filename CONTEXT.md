@@ -1,6 +1,6 @@
 # Reviewing analyst guidance
 
-Wallcheck 0.5.0 ships three domain definitions with the Linux service. An administrator reviews the dataset and its columns. That administrator becomes the steward and decides whether to approve the domain guidance. **All guidance starts pending.** No examples are learned from query history.
+Wallcheck 0.6.0 ships three domain definitions with the Linux service. An administrator reviews the dataset and its columns. That administrator becomes the steward and decides whether to approve the domain guidance. **All guidance starts pending.** No examples are learned from query history.
 
 | Domain | Decision | Measure | Example question |
 | --- | --- | --- | --- |

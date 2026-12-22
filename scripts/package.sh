@@ -13,7 +13,11 @@ root=$work/$name
 mkdir -p "$root/deploy" "$root/guidance"
 install -m 0644 guidance/{knowledge,runbook}.md guidance/domains.json "$root/guidance"
 install -m 0755 wallcheck deploy/install.sh "$root"
-install -m 0644 README.md SECURITY.md ANALYTICS.md CONTEXT.md API.md "$root"
+install -m 0644 README.md SECURITY.md ANALYTICS.md CONTEXT.md ENGINEERING.md API.md "$root"
+if [[ -n ${INFRA_LENS_ROOT:-} ]]; then
+  mkdir "$root/engineering"
+  install -m 0644 dist/{infra-spec.json,wallcheck-studio.html,replay.json,LICENSE.infra-lens} "$root/engineering"
+fi
 install -m 0644 deploy/{README.md,wallcheck.service,wallcheck.conf} "$root/deploy"
 install -m 0644 "$(go env GOROOT)/LICENSE" "$root/LICENSE.go"
 install -m 0644 "$(go list -m -f '{{.Dir}}' github.com/mattn/go-sqlite3)/LICENSE" "$root/LICENSE.sqlite3"
@@ -27,7 +31,8 @@ install -m 0644 "$(go list -m -f '{{.Dir}}' github.com/mattn/go-sqlite3)/LICENSE
   readelf -lW ./wallcheck | grep -q 'GNU_RELRO'
   readelf -lW ./wallcheck | grep -Eq 'GNU_STACK .* RW '
   readelf -h ./wallcheck | grep -Eq 'Type: +DYN'
-  sha256sum wallcheck install.sh *.md BUILDINFO LICENSE.* deploy/* guidance/* >MANIFEST.sha256
+  shopt -s nullglob
+  sha256sum wallcheck install.sh *.md BUILDINFO LICENSE.* deploy/* guidance/* engineering/* >MANIFEST.sha256
 )
 archive="$name.tar.gz"
 tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$work" -cf - "$name" | gzip -n >"$work/$archive"

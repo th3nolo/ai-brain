@@ -9,12 +9,21 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: th3nolo/infra-lens
+          ref: 5c248cf13e4770eda82d97a4aebebfeaa91c9d92
+          path: .infra-tools/infra-lens
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: stable
       - run: go mod download
       - run: make package
+        env:
+          INFRA_LENS_ROOT: .infra-tools/infra-lens
       - run: go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
       - run: make security
       - run: make simulator
@@ -34,5 +43,6 @@ jobs:
           path: |
             dist/metric-evals.jsonl
             dist/analyst-scorecard.json
+            dist/replay.json
           if-no-files-found: error
           retention-days: 30

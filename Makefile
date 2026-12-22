@@ -1,4 +1,4 @@
-.PHONY: build check test smoke simulator package security evals
+.PHONY: build check test smoke simulator package security evals studio
 
 TAGS = netgo osusergo sqlite_omit_load_extension
 VERSION := $(shell cat VERSION)
@@ -9,7 +9,7 @@ build:
 
 check:
 	go mod verify
-	test -z "$$(gofmt -l *.go)"
+	test -z "$$(gofmt -l *.go internal/engineering/*.go)"
 	go vet -tags '$(TAGS)' ./...
 
 test: check
@@ -33,5 +33,11 @@ evals:
 	jq -e '.cases>=15 and .verdicts.pass==.cases and .attempts==(.cases*3)' dist/analyst-scorecard.json
 	test "$$(grep -c '"Action":"pass".*"Test":"TestMetricEvaluations/' dist/metric-evals.jsonl)" -ge 24
 
+studio: build
+	bash scripts/studio.sh
+
+ifneq ($(strip $(INFRA_LENS_ROOT)),)
+package: studio
+endif
 package: evals test smoke
 	bash scripts/package.sh
